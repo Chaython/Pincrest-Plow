@@ -1062,7 +1062,7 @@ export class SnowPlowEngine {
         Math.max(0.012, depth * 0.35 + 0.012), // seat on surface, not floating slab
         -half + (gz + 0.5) * cellSize + this.ultraJitter[i * 2 + 1],
       );
-      dummy.scale.setScalar(Math.max(0.001, Math.min(1, (depth - 0.08) / 0.12))); // continuous fade
+      dummy.scale.setScalar(0.35 + 0.65 * Math.max(0, Math.min(1, (depth - 0.03) / 0.25))); // never fully flat until cleared
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       this.ultraGrainsMesh.setMatrixAt(i, dummy.matrix);
@@ -1658,7 +1658,7 @@ export class SnowPlowEngine {
           this.snowAlphaData[p4 + 3] = 0;
           colAttr.setXYZ(idx, 0.72, 0.82, 0.92);
         } else if (isRoad) {
-          if (depth <= 0.16) {
+          if (depth <= 0.08) {
             // Freshly plowed bare asphalt & parking lot stripes revealed clearly!
             posAttr.setY(idx, 0.018);
             this.snowAlphaData[p4] = 48;
@@ -1668,7 +1668,7 @@ export class SnowPlowEngine {
             colAttr.setXYZ(idx, 0.72, 0.82, 0.92);
           } else if (depth < 0.56) {
             // Shallow scraped slush transitions smoothly from transparent to solid
-            const t = (depth - 0.16) / 0.4;
+            const t = Math.min(1, (depth - 0.08) / 0.4);
             posAttr.setY(idx, 0.04 + t * 0.22);
             this.snowAlphaData[p4] = 224;
             this.snowAlphaData[p4 + 1] = 236;
@@ -1749,7 +1749,7 @@ export class SnowPlowEngine {
       this.updateBlinkers();
       if (this.save.snowMode === 'ultra') {
         this.ultraUpdateTimer += dt;
-        if (this.ultraUpdateTimer >= 0.15) { this.ultraUpdateTimer = 0; this.updateUltraGrains(); }
+        if (this.ultraUpdateTimer >= 0.05) { this.ultraUpdateTimer = 0; this.updateUltraGrains(); }
       }
     }
 
