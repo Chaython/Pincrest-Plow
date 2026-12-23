@@ -117,7 +117,7 @@ export function createCabin(
   // Thick overhanging snow slabs tilted flush on each roof slope (zero winding issues!)
   const slopeLen = Math.hypot(w * 0.66, roofH + 0.12);
   const slopeAngle = Math.atan2(roofH + 0.06, w * 0.62);
-  const slabGeo = new THREE.BoxGeometry(slopeLen, 0.24, d + 0.88);
+  const slabGeo = new THREE.BoxGeometry(slopeLen, 0.06, d + 0.88); // thin flush cap
   for (const side of [-1, 1]) {
     const slab = new THREE.Mesh(slabGeo, snowMat);
     slab.position.set(side * w * 0.31, roofH * 0.5 + 0.1, 0);
@@ -126,7 +126,7 @@ export function createCabin(
     slab.receiveShadow = true;
     roofGroup.add(slab);
   }
-  const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.28, d + 0.92), snowMat);
+  const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, d + 0.92), snowMat); // ridge bead
   ridgeCap.position.set(0, roofH + 0.16, 0);
   roofGroup.add(ridgeCap);
 
@@ -615,8 +615,8 @@ export function createLampPost(x: number, z: number): THREE.Group {
   pivot.position.y = 0.32;
   group.add(pivot);
 
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.0, 8), ironMat);
-  pole.position.y = 1.58;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 2.9, 8), ironMat);
+  pole.position.y = 1.52; // ends at 2.97, below bulb at 3.23
   pole.castShadow = true;
   pivot.add(pole);
 

@@ -1026,14 +1026,14 @@ export class SnowPlowEngine {
     const total = this.snowRes * this.snowRes * PER_CELL;
     this.ultraCellIdx = new Uint32Array(total);
     this.ultraJitter = new Float32Array(total * 2);
-    const grainGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.04, 8);
+    const grainGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.025, 16);
     const grainMat = new THREE.MeshStandardMaterial({ color: 0xf8fbff, roughness: 0.85, metalness: 0 });
     this.ultraGrainsMesh = new THREE.InstancedMesh(grainGeo, grainMat, total);
     for (let i = 0; i < total; i++) {
       const cell = Math.floor(i / PER_CELL);
       this.ultraCellIdx[i] = cell;
-      this.ultraJitter[i * 2] = (Math.random() - 0.5) * 0.55;
-      this.ultraJitter[i * 2 + 1] = (Math.random() - 0.5) * 0.55;
+      this.ultraJitter[i * 2] = (Math.random() - 0.5) * 0.35;
+      this.ultraJitter[i * 2 + 1] = (Math.random() - 0.5) * 0.35;
       dummy.position.set(0, -5, 0);
       dummy.updateMatrix();
       this.ultraGrainsMesh.setMatrixAt(i, dummy.matrix);
@@ -1059,10 +1059,10 @@ export class SnowPlowEngine {
       const depth = this.snowGrid.depths[cell];
       dummy.position.set(
         -half + (gx + 0.5) * cellSize + this.ultraJitter[i * 2],
-        Math.max(0.01, depth * 0.9 + 0.02),
+        Math.max(0.012, depth * 0.35 + 0.012), // seat on surface, not floating slab
         -half + (gz + 0.5) * cellSize + this.ultraJitter[i * 2 + 1],
       );
-      dummy.scale.setScalar(depth < 0.16 ? 0.001 : 1);
+      dummy.scale.setScalar(Math.max(0.001, Math.min(1, (depth - 0.08) / 0.12))); // continuous fade
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       this.ultraGrainsMesh.setMatrixAt(i, dummy.matrix);
@@ -1679,7 +1679,7 @@ export class SnowPlowEngine {
           } else {
             // Thick unplowed blanket (alpha 255!) completely hides road & stripes underneath!
             const extra = Math.min(0.95, depth - 0.56);
-            posAttr.setY(idx, 0.26 + extra * 0.38);
+            posAttr.setY(idx, 0.14 + extra * 0.15); // cap displacement ~0.28 m, not 0.62 m slab
             this.snowAlphaData[p4] = 242;
             this.snowAlphaData[p4 + 1] = 248;
             this.snowAlphaData[p4 + 2] = 255;
@@ -2319,8 +2319,8 @@ export class SnowPlowEngine {
     const sfSpan = sfHalf * 2;
     const activeFlakes = Math.round(SNOWFLAKE_COUNT * (this.save.snowMode === 'ultra' ? Math.min(1, visual.activeFlakeFraction * 1.6) : visual.activeFlakeFraction));
     if (this.save.snowMode === 'ultra') {
-      this.snowfallMat.size = visual.flakeSize * 1.4;
-      this.snowfallMat.opacity = 1;
+      this.snowfallMat.size = visual.flakeSize * 0.8;
+      this.snowfallMat.opacity = 0.9;
     }
     const gust = wind.gust;
 
