@@ -1249,7 +1249,7 @@ export function generateShiftLayout(shift: number): TownLayout {
     if (Math.hypot(x - spawn.x, z - spawn.z) < 2.8) return;
     if (Math.hypot(x - garageZone.x, z - garageZone.z) < garageZone.radius + 0.6) return;
     if (isPointOnRoadList(roads, x, z, 0.35)) return;
-    if (overlapsCabinRect(cabins, x, z, 0.3, 0.3, 0, 0.34)) return;
+    if (overlapsCabinRect(cabins, x, z, 1.1, 1.1, 0, 0.34)) return; // clears awnings/canopies
     if (overlapsLotRect(parkingLots, x, z, 0.9, 0.9, 0.22)) return;
     if (overlapsFencePoint(x, z, 0.5)) return;
     for (const l of lamps) {

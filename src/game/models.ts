@@ -170,7 +170,8 @@ export function createCabin(
     damageLevel2Parts.push(board);
   };
   for (let floor = 0; floor < stories; floor++) {
-    const y = 0.54 + floorH * (floor + 0.5);
+    // First-floor windows sit clear above the door awning (no overlap on tall houses)
+    const y = 0.54 + floorH * (floor + 0.5) + (floor === 0 && stories > 1 ? 0.6 : 0);
     for (const side of [-1, 1]) {
       for (const face of [-1, 1]) {
         addWindow(side * (w * 0.27), y, face * (d * 0.5 + 0.03), 0);
@@ -218,7 +219,7 @@ export function createCabin(
   group.add(door);
 
   const awning = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 0.72), roofMat);
-  awning.position.set(0, 2.22, d * 0.5 + 0.34);
+  awning.position.set(0, stories > 1 ? 1.85 : 2.22, d * 0.5 + 0.34);
   awning.rotation.x = 0.25;
   group.add(awning);
 
