@@ -1688,23 +1688,51 @@ export function generateShiftLayout(shift: number): TownLayout {
     bobPhase: idx * 0.7,
   }));
 
-  // Right-hand lane loop waypoints for traffic cars
+  // Traffic maps: one right-hand lane loop per lane-required road, plus ring maps
+  const trafficPaths: Array<Array<{ x: number; z: number }>> = [];
+  const laneOffset = 1.55;
+  for (const r of roads) {
+    if (!r.isLaneRequired || r.orientation === 'plaza') continue;
+    const hw = r.w * 0.5;
+    const hd = r.d * 0.5;
+    // Loop around the road rect, inset to the right-hand lane
+    const loop = [
+      { x: r.x - hw + laneOffset, z: r.z - hd + laneOffset },
+      { x: r.x + hw - laneOffset, z: r.z - hd + laneOffset },
+      { x: r.x + hw - laneOffset, z: r.z + hd - laneOffset },
+      { x: r.x - hw + laneOffset, z: r.z + hd - laneOffset },
+    ];
+    if (loop.every((p) => Math.abs(p.x) < worldHalf && Math.abs(p.z) < worldHalf)) {
+      trafficPaths.push(loop);
+    }
+  }
+  // Ring maps around the outer loop and inner block (always present)
   const laneOuter = outerHalf + 1.55;
   const laneInner = outerHalf - 1.55;
-  const trafficPaths: Array<Array<{ x: number; z: number }>> = [
-    [
-      { x: -laneOuter, z: -laneOuter },
-      { x: -laneOuter, z: laneOuter },
-      { x: laneOuter, z: laneOuter },
-      { x: laneOuter, z: -laneOuter },
-    ],
-    [
-      { x: -laneInner, z: -laneInner },
-      { x: laneInner, z: -laneInner },
-      { x: laneInner, z: laneInner },
-      { x: -laneInner, z: laneInner },
-    ],
-  ];
+  trafficPaths.push([
+    { x: -laneOuter, z: -laneOuter },
+    { x: -laneOuter, z: laneOuter },
+    { x: laneOuter, z: laneOuter },
+    { x: laneOuter, z: -laneOuter },
+  ]);
+  trafficPaths.push([
+    { x: -laneInner, z: -laneInner },
+    { x: laneInner, z: -laneInner },
+    { x: laneInner, z: laneInner },
+    { x: -laneInner, z: laneInner },
+  ]);
+  if (hasPlaza) {
+    const plazaRoad = roads.find(
+      (r) => r.orientation === 'plaza' && Math.abs(r.x - plazaCenter.x) < 0.01 && Math.abs(r.z - plazaCenter.z) < 0.01,
+    );
+    const pr = (plazaRoad ? Math.min(plazaRoad.w, plazaRoad.d) * 0.5 : 6.0) + 1.2;
+    trafficPaths.push([
+      { x: plazaCenter.x - pr, z: plazaCenter.z - pr },
+      { x: plazaCenter.x + pr, z: plazaCenter.z - pr },
+      { x: plazaCenter.x + pr, z: plazaCenter.z + pr },
+      { x: plazaCenter.x - pr, z: plazaCenter.z + pr },
+    ]);
+  }
 
   // Pedestrian sidewalk patrol loops hugging road shoulders
   const swOuter = outerHalf + 3.85;
@@ -1853,7 +1881,8 @@ export function createCircleCollidersFromLayout(layout: TownLayout): CircleColli
 export function createInitialTraffic(layout: TownLayout): TrafficCar[] {
   const cfg = getShiftConfig(layout.shift);
   const cars: TrafficCar[] = [];
-  for (let i = 0; i < cfg.trafficCount; i++) {
+  const count = Math.min(16, cfg.trafficCount + Math.floor(layout.worldHalf / 14));
+  for (let i = 0; i < count; i++) {
     const path = layout.trafficPaths[i % layout.trafficPaths.length];
     const startIdx = (i * 2) % path.length;
     const nextIdx = (startIdx + 1) % path.length;

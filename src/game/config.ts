@@ -42,7 +42,11 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
 
 export const WORLD_HALF = 28; // default Shift 1 world half (dynamic per shift in TownLayout)
 export const WORLD_SIZE = WORLD_HALF * 2;
-export const SNOW_GRID_RES = 76; // 76x76 cells (~0.74m per cell)
+export const SNOW_GRID_RES = 76; // default 76x76 cells (~0.74m per cell)
+/** Larger worlds get finer grids: ~0.83 m cells, clamped 76–160. */
+export function snowResForWorldHalf(half: number): number {
+  return Math.max(76, Math.min(160, Math.round(half * 2.4)));
+}
 export const TRUCK_RADIUS = 1.25;
 export const GARAGE_ZONE = { x: 15.5, z: -15.5, radius: 5.2 };
 

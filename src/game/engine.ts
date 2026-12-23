@@ -13,8 +13,8 @@ import {
   PAINT_SWATCHES,
   persistSaveData,
   sampleWind,
-  SNOW_GRID_RES,
   SNOW_PATTERNS,
+  snowResForWorldHalf,
   type SnowVisualState,
   type WindSample,
 } from './config';
@@ -134,6 +134,7 @@ export class SnowPlowEngine {
   private truckRig: PlowTruckRig;
   private truck: TruckState;
   private snowGrid: SnowGrid;
+  private snowRes = 76;
   private ultraGrains: THREE.Group;
   private ultraGrainsMesh: THREE.InstancedMesh | null = null;
   private ultraCellIdx = new Uint32Array(0);
@@ -350,10 +351,11 @@ export class SnowPlowEngine {
 
     // Initial shift layout & textures
     this.layout = generateShiftLayout(this.shift);
+    this.snowRes = snowResForWorldHalf(this.layout.worldHalf);
     this.currentWorldSize = this.layout.worldSize;
     this.textures = createProceduralTextures(this.maxAnisotropy, this.layout);
     this.snowGrid = new SnowGrid(
-      SNOW_GRID_RES,
+      this.snowRes,
       this.layout.roads,
       this.layout.worldHalf,
       this.layout.parkingLots,
@@ -397,19 +399,19 @@ export class SnowPlowEngine {
     this.snowGeo = new THREE.PlaneGeometry(
       this.layout.worldSize,
       this.layout.worldSize,
-      SNOW_GRID_RES - 1,
-      SNOW_GRID_RES - 1,
+      this.snowRes - 1,
+      this.snowRes - 1,
     );
     this.snowGeo.rotateX(-Math.PI / 2);
-    const vertCount = SNOW_GRID_RES * SNOW_GRID_RES;
+    const vertCount = this.snowRes * this.snowRes;
     const colors = new Float32Array(vertCount * 3);
     this.snowGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     this.snowAlphaData = new Uint8Array(vertCount * 4);
     this.snowAlphaTex = new THREE.DataTexture(
       this.snowAlphaData,
-      SNOW_GRID_RES,
-      SNOW_GRID_RES,
+      this.snowRes,
+      this.snowRes,
       THREE.RGBAFormat,
     );
     this.snowAlphaTex.magFilter = THREE.LinearFilter;
@@ -610,7 +612,8 @@ export class SnowPlowEngine {
     this.chimneyWorldPositions = [];
 
     // Resize ground & snow blanket planes whenever procedural map size changes
-    if (this.layout.worldSize !== this.currentWorldSize) {
+    if (this.layout.worldSize !== this.currentWorldSize || this.snowRes !== snowResForWorldHalf(this.layout.worldHalf)) {
+      this.snowRes = snowResForWorldHalf(this.layout.worldHalf);
       this.currentWorldSize = this.layout.worldSize;
       const oldRoadGeo = this.roadGround.geometry;
       this.roadGround.geometry = new THREE.PlaneGeometry(
@@ -623,11 +626,11 @@ export class SnowPlowEngine {
       this.snowGeo = new THREE.PlaneGeometry(
         this.layout.worldSize,
         this.layout.worldSize,
-        SNOW_GRID_RES - 1,
-        SNOW_GRID_RES - 1,
+        this.snowRes - 1,
+        this.snowRes - 1,
       );
       this.snowGeo.rotateX(-Math.PI / 2);
-      const vertCount = SNOW_GRID_RES * SNOW_GRID_RES;
+      const vertCount = this.snowRes * this.snowRes;
       this.snowGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3));
       this.snowMesh.geometry = this.snowGeo;
       oldSnowGeo.dispose();
@@ -651,7 +654,11 @@ export class SnowPlowEngine {
     this.applyDayNightLighting();
 
     // Reset snow grid to the new procedural road layout & weather drift pattern
-    this.snowGrid.setRoads(this.layout.roads, this.layout.worldHalf, this.layout.parkingLots);
+    if (this.snowGrid.res !== this.snowRes) {
+      this.snowGrid = new SnowGrid(this.snowRes, this.layout.roads, this.layout.worldHalf, this.layout.parkingLots);
+    } else {
+      this.snowGrid.setRoads(this.layout.roads, this.layout.worldHalf, this.layout.parkingLots);
+    }
     this.snowGrid.reset(cfg.snowDepth, this.shift, cfg.pattern.id, this.layout.spawn);
     this.syncSnowMesh(true);
 
@@ -1016,7 +1023,7 @@ export class SnowPlowEngine {
     const col = new THREE.Color();
     // Every snow cell gets 8 real grains — the blanket IS the grains
     const PER_CELL = 8;
-    const total = SNOW_GRID_RES * SNOW_GRID_RES * PER_CELL;
+    const total = this.snowRes * this.snowRes * PER_CELL;
     this.ultraCellIdx = new Uint32Array(total);
     this.ultraJitter = new Float32Array(total * 2);
     const grainGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.04, 8);
@@ -1044,11 +1051,11 @@ export class SnowPlowEngine {
     if (!this.ultraGrainsMesh || this.save.snowMode !== 'ultra') return;
     const dummy = new THREE.Object3D();
     const half = this.layout.worldHalf;
-    const cellSize = (half * 2) / SNOW_GRID_RES;
+    const cellSize = (half * 2) / this.snowRes;
     for (let i = 0; i < this.ultraCellIdx.length; i++) {
       const cell = this.ultraCellIdx[i];
-      const gz = Math.floor(cell / SNOW_GRID_RES);
-      const gx = cell % SNOW_GRID_RES;
+      const gz = Math.floor(cell / this.snowRes);
+      const gx = cell % this.snowRes;
       const depth = this.snowGrid.depths[cell];
       dummy.position.set(
         -half + (gx + 0.5) * cellSize + this.ultraJitter[i * 2],
@@ -1626,7 +1633,7 @@ export class SnowPlowEngine {
 
   private syncSnowMesh(forceAll = false): void {
     const dirtyRect = forceAll
-      ? { minX: 0, maxX: SNOW_GRID_RES - 1, minZ: 0, maxZ: SNOW_GRID_RES - 1 }
+      ? { minX: 0, maxX: this.snowRes - 1, minZ: 0, maxZ: this.snowRes - 1 }
       : this.snowGrid.consumeDirtyRect();
     if (!dirtyRect) return;
 
