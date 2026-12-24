@@ -140,6 +140,7 @@ export class SnowPlowEngine {
   private ultraCellIdx = new Uint32Array(0);
   private ultraJitter = new Float32Array(0);
   private ultraUpdateTimer = 0;
+  private ultraDummy = new THREE.Object3D();
   private snowGeo: THREE.PlaneGeometry;
   private snowMesh: THREE.Mesh;
   private snowAlphaData: Uint8Array;
@@ -634,6 +635,9 @@ export class SnowPlowEngine {
       this.snowGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3));
       this.snowMesh.geometry = this.snowGeo;
       oldSnowGeo.dispose();
+      // Grid resolution changed — rebuild the ultra grain instances so they
+      // keep covering the whole world instead of the stale old-res layout.
+      this.rebuildUltraGrainInstances();
     }
 
     if (regenerateGroundTex) {
@@ -661,6 +665,8 @@ export class SnowPlowEngine {
     }
     this.snowGrid.reset(cfg.snowDepth, this.shift, cfg.pattern.id, this.layout.spawn);
     this.syncSnowMesh(true);
+    // Re-seat ultra grains on the fresh grid/world immediately (no-op unless ultra).
+    this.updateUltraGrains();
 
     // Build cabins, businesses, water tower, garage, clocktower
     for (const c of this.layout.cabins) {
@@ -1019,6 +1025,26 @@ export class SnowPlowEngine {
 
   private buildUltraSnow(): THREE.Group {
     const group = new THREE.Group();
+    this.ultraGrains = group;
+    group.visible = this.save.snowMode === 'ultra';
+    this.rebuildUltraGrainInstances();
+    return group;
+  }
+
+  /**
+   * (Re)creates the instanced grain mesh for the current snowRes. Called at
+   * construction and again whenever a shift changes the world size or grid
+   * resolution — a stale instance count/cell mapping otherwise leaves grains
+   * clustered in one corner or reading undefined depths (NaN matrices), which
+   * made the ultra blanket "fall back" to plain snow on resized worlds.
+   */
+  private rebuildUltraGrainInstances(): void {
+    if (this.ultraGrainsMesh) {
+      this.ultraGrains.remove(this.ultraGrainsMesh);
+      this.ultraGrainsMesh.geometry.dispose();
+      (this.ultraGrainsMesh.material as THREE.Material).dispose();
+      this.ultraGrainsMesh = null;
+    }
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     // Every snow cell gets 8 real grains — the blanket IS the grains
@@ -1029,6 +1055,10 @@ export class SnowPlowEngine {
     const grainGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.025, 16);
     const grainMat = new THREE.MeshStandardMaterial({ color: 0xf8fbff, roughness: 0.85, metalness: 0 });
     this.ultraGrainsMesh = new THREE.InstancedMesh(grainGeo, grainMat, total);
+    // Instance matrices change every 50 ms but the cached bounding sphere is
+    // never recomputed, so a stale sphere could frustum-cull the whole field
+    // at certain camera angles — disable culling like the particle mesh does.
+    this.ultraGrainsMesh.frustumCulled = false;
     for (let i = 0; i < total; i++) {
       const cell = Math.floor(i / PER_CELL);
       this.ultraCellIdx[i] = cell;
@@ -1041,25 +1071,41 @@ export class SnowPlowEngine {
     }
     this.ultraGrainsMesh.instanceMatrix.needsUpdate = true;
     if (this.ultraGrainsMesh.instanceColor) this.ultraGrainsMesh.instanceColor.needsUpdate = true;
-    group.add(this.ultraGrainsMesh);
-    group.visible = this.save.snowMode === 'ultra';
+    this.ultraGrains.add(this.ultraGrainsMesh);
     this.updateUltraGrains();
-    return group;
+  }
+
+  /**
+   * Visible snow-surface height for a cell — mirrors the vertex-Y curve in
+   * syncSnowMesh so ultra grains seat ON the blanket instead of sinking under
+   * it. The old depth*0.35 curve sat below the surface for most depths (and
+   * always below off-road snowbanks), so grains vanished whenever snowfall or
+   * plowing pushed a cell's depth across the mismatch — the reported flicker.
+   */
+  private snowSurfaceY(idx: number, depth: number): number {
+    if (this.snowGrid.parkingMask[idx] === 1) return 0.015;
+    if (this.snowGrid.plowable[idx] !== 1) return 0.12 + depth * 0.34;
+    if (depth <= 0.08) return 0.018;
+    if (depth < 0.56) return 0.04 + Math.min(1, (depth - 0.08) / 0.4) * 0.22;
+    return 0.14 + Math.min(0.95, depth - 0.56) * 0.15;
   }
 
   private updateUltraGrains(): void {
     if (!this.ultraGrainsMesh || this.save.snowMode !== 'ultra') return;
-    const dummy = new THREE.Object3D();
+    const dummy = this.ultraDummy;
     const half = this.layout.worldHalf;
     const cellSize = (half * 2) / this.snowRes;
     for (let i = 0; i < this.ultraCellIdx.length; i++) {
       const cell = this.ultraCellIdx[i];
+      const depth = this.snowGrid.depths[cell];
+      // Grid may have been resized under us before the rebuild ran — skip
+      // invalid cells instead of writing NaN matrices.
+      if (!Number.isFinite(depth)) continue;
       const gz = Math.floor(cell / this.snowRes);
       const gx = cell % this.snowRes;
-      const depth = this.snowGrid.depths[cell];
       dummy.position.set(
         -half + (gx + 0.5) * cellSize + this.ultraJitter[i * 2],
-        Math.max(0.012, depth * 0.35 + 0.012), // seat on surface, not floating slab
+        this.snowSurfaceY(cell, depth) + 0.012, // seat on the visible surface, never buried
         -half + (gz + 0.5) * cellSize + this.ultraJitter[i * 2 + 1],
       );
       dummy.scale.setScalar(0.35 + 0.65 * Math.max(0, Math.min(1, (depth - 0.03) / 0.25))); // never fully flat until cleared
@@ -1075,6 +1121,7 @@ export class SnowPlowEngine {
     this.save.snowMode = mode;
     persistSaveData(this.save);
     this.ultraGrains.visible = mode === 'ultra';
+    if (mode === 'ultra') this.updateUltraGrains(); // seat grains the moment ultra turns on
     this.emitHud();
   }
 
