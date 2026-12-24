@@ -19,7 +19,7 @@ export interface MusicTrackDef {
 
 // Prefix track URLs with Vite's base URL so the soundtrack resolves both on
 // the dev server ("/") and on the GitHub Pages project site
-// ("/pinecrest-plow/"). Outside Vite (e.g. node test runs) BASE_URL is
+// ("/Pincrest-Plow/"). Outside Vite (e.g. node test runs) BASE_URL is
 // undefined and we fall back to the site root.
 const MUSIC_BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
 
