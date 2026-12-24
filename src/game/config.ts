@@ -17,26 +17,32 @@ export interface MusicTrackDef {
   url: string;
 }
 
+// Prefix track URLs with Vite's base URL so the soundtrack resolves both on
+// the dev server ("/") and on the GitHub Pages project site
+// ("/pinecrest-plow/"). Outside Vite (e.g. node test runs) BASE_URL is
+// undefined and we fall back to the site root.
+const MUSIC_BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+
 export const MUSIC_TRACKS: MusicTrackDef[] = [
   {
     id: 'porchlight',
     title: 'Porchlight in December',
-    url: '/assets/music/Porchlight_in_December.mp3',
+    url: `${MUSIC_BASE}assets/music/Porchlight_in_December.mp3`,
   },
   {
     id: 'snowplow_am',
     title: 'Snowplow at AM',
-    url: '/assets/music/Snowplow_at_AM.mp3',
+    url: `${MUSIC_BASE}assets/music/Snowplow_at_AM.mp3`,
   },
   {
     id: 'firelight_frost',
     title: 'Firelight & Frost',
-    url: '/assets/music/Firelight_and_Frost.mp3',
+    url: `${MUSIC_BASE}assets/music/Firelight_and_Frost.mp3`,
   },
   {
     id: 'midnight_hearth',
     title: 'Midnight at the Hearth',
-    url: '/assets/music/Midnight_At_The_Hearth.mp3',
+    url: `${MUSIC_BASE}assets/music/Midnight_At_The_Hearth.mp3`,
   },
 ];
 
