@@ -1041,6 +1041,7 @@ export class SnowPlowEngine {
   private rebuildUltraGrainInstances(): void {
     if (this.ultraGrainsMesh) {
       this.ultraGrains.remove(this.ultraGrainsMesh);
+      this.ultraGrainsMesh.dispose();
       this.ultraGrainsMesh.geometry.dispose();
       (this.ultraGrainsMesh.material as THREE.Material).dispose();
       this.ultraGrainsMesh = null;
