@@ -1,6 +1,6 @@
 # Pinecrest Plow
 
-**▶ Play online: <https://chaython.github.io/pincrest-plow/>**
+**▶ Play online: <https://chaython.github.io/Pincrest-Plow/>**
 
 A cozy 3D isometric snow-plowing game set in an alpine village. Drive the
 plow, clear every lane before the shift ends, and chase an S-grade.

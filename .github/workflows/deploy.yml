@@ -33,7 +33,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build
-        run: bun x vite build --base=/pinecrest-plow/
+        run: bun x vite build --base=/Pincrest-Plow/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
