@@ -119,8 +119,8 @@ export function loadSavedLevels(): SavedLevel[] {
       typeof v.seedPhrase === 'string' &&
       typeof v.archetypeName === 'string' &&
       typeof v.patternName === 'string' &&
-      typeof v.grade === 'undefined' || typeof v.grade === 'string' &&
-      typeof v.bestScore === 'undefined' || typeof v.bestScore === 'number' &&
+      (typeof v.grade === 'undefined' || typeof v.grade === 'string') &&
+      (typeof v.bestScore === 'undefined' || typeof v.bestScore === 'number') &&
       typeof v.completed === 'boolean' &&
       typeof v.visits === 'number' && Number.isFinite(v.visits) &&
       typeof v.lastPlayed === 'string'
