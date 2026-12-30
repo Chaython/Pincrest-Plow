@@ -365,6 +365,7 @@ export function stepPedestrians(
   truck: TruckState,
   dt: number,
   damageEvents: DamageEvent[],
+  cars: TrafficCar[] = [],
 ): { yelledCount: number } {
   const clampedDt = Math.min(Math.max(dt, 0), 0.05);
   let yelledCount = 0;
@@ -374,6 +375,10 @@ export function stepPedestrians(
     if (p.hitCooldown > 0) p.hitCooldown = Math.max(0, p.hitCooldown - clampedDt);
     if (p.yellCooldown > 0) p.yellCooldown = Math.max(0, p.yellCooldown - clampedDt);
     if (p.yellTimer > 0) p.yellTimer = Math.max(0, p.yellTimer - clampedDt);
+    if ((p.avoidTimer ?? 0) > 0) {
+      p.avoidTimer = Math.max(0, (p.avoidTimer ?? 0) - clampedDt);
+      if (p.avoidTimer <= 0) p.avoidSide = 0;
+    }
 
     if (p.bonked) {
       p.fallAngle = Math.min(Math.PI * 0.48, p.fallAngle + clampedDt * 5.8);
@@ -403,31 +408,64 @@ export function stepPedestrians(
     const tx = p.x - truck.x;
     const tz = p.z - truck.z;
     const tDist = Math.hypot(tx, tz);
-    const speedFactor = tDist < 3.6 && truck.speed > 1.2 ? 0.35 : 1.0;
+    let avoidX = 0;
+    let avoidZ = 0;
+    if (tDist < 3.6 && truck.speed > 0.4) {
+      avoidX = tx;
+      avoidZ = tz;
+    }
+    for (const car of cars) {
+      const carDx = p.x - car.x;
+      const carDz = p.z - car.z;
+      const carDist = Math.hypot(carDx, carDz);
+      if (carDist < 3.2 && car.speed > 0.4) {
+        avoidX = carDx;
+        avoidZ = carDz;
+        break;
+      }
+    }
+    if ((avoidX !== 0 || avoidZ !== 0) && (p.avoidTimer ?? 0) <= 0) {
+      p.avoidTimer = 0.8;
+      const sideX = -dirZ / len;
+      const sideZ = dirX / len;
+      const away = sideX * avoidX + sideZ * avoidZ;
+      p.avoidSide = away >= 0 ? 1 : -1;
+    }
+    const avoiding = (p.avoidTimer ?? 0) > 0 && p.avoidSide !== 0;
+    const speedFactor = avoiding || (tDist < 3.6 && truck.speed > 1.2) ? 0.35 : 1.0;
     if (tDist < 4.5 && truck.speed > 3.2 && p.yellCooldown <= 0) {
       p.yellCooldown = 2.6 + (i % 2) * 0.9;
       p.yellTimer = 0.65;
       yelledCount++;
     }
 
-    p.x += (dirX / len) * p.speed * speedFactor * clampedDt;
-    p.z += (dirZ / len) * p.speed * speedFactor * clampedDt;
+    let moveX = (dirX / len) * p.speed * speedFactor;
+    let moveZ = (dirZ / len) * p.speed * speedFactor;
+    if (avoiding) {
+      moveX += (-dirZ / len) * p.avoidSide * p.speed * 0.8;
+      moveZ += (dirX / len) * p.avoidSide * p.speed * 0.8;
+    }
+    p.x += moveX * clampedDt;
+    p.z += moveZ * clampedDt;
     p.phase += p.speed * speedFactor * clampedDt * 5.8;
 
-    // Collision check with plow truck
+    // Collision check with plow truck after avoidance movement
+    const hitTx = p.x - truck.x;
+    const hitTz = p.z - truck.z;
+    const hitDist = Math.hypot(hitTx, hitTz);
     const minDist = 1.25 + 0.52;
-    if (tDist < minDist && p.hitCooldown <= 0) {
+    if (hitDist < minDist && p.hitCooldown <= 0) {
       p.bonked = true;
       p.bonkTimer = 5.0;
       p.hitCooldown = 1.2;
       p.yellCooldown = 2.0;
       p.yellTimer = 0.8;
       yelledCount++;
-      const nLen = tDist || 1;
-      p.fallDirX = tx / nLen;
-      p.fallDirZ = tz / nLen;
-      p.x += p.fallDirX * (minDist - tDist + 0.45);
-      p.z += p.fallDirZ * (minDist - tDist + 0.45);
+      const nLen = hitDist || 1;
+      p.fallDirX = hitTx / nLen;
+      p.fallDirZ = hitTz / nLen;
+      p.x += p.fallDirX * (minDist - hitDist + 0.45);
+      p.z += p.fallDirZ * (minDist - hitDist + 0.45);
 
       truck.vx *= 0.65;
       truck.vz *= 0.65;

@@ -2236,7 +2236,13 @@ export class SnowPlowEngine {
       this.audio.playTrafficHonk();
       this.showToast('Traffic Honking! Clear the lane!');
     }
-    const pedRes = stepPedestrians(this.pedestrians, this.truck, dt, out.damageEvents);
+    const pedRes = stepPedestrians(
+      this.pedestrians,
+      this.truck,
+      dt,
+      out.damageEvents,
+      this.trafficCars,
+    );
     if (pedRes.yelledCount > 0 && !out.damageEvents.some((e) => e.kind === 'pedestrian')) {
       this.audio.playYell();
     }

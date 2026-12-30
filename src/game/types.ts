@@ -201,6 +201,8 @@ export interface Pedestrian {
   hitCooldown: number;
   yellCooldown: number;
   yellTimer: number;
+  avoidTimer: number;
+  avoidSide: number;
 }
 
 export interface ShiftSummary {

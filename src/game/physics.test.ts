@@ -773,3 +773,54 @@ test('traffic cars yield to each other instead of deadlocking', async () => {
   assert.ok(car.speed < car.baseSpeed * 0.5, 'Expected the yielding driver to slow');
 });
 
+test('pedestrians sidestep an approaching plow', async () => {
+  const { generateShiftLayout, createInitialPedestrians } = await import('./townLayout');
+  const { stepPedestrians } = await import('./entities');
+  const layout = generateShiftLayout(1);
+  const ped = createInitialPedestrians(layout)[0];
+  ped.x = 0;
+  ped.z = 0;
+  ped.heading = 0;
+  ped.speed = 1.45;
+  ped.waypoints = [{ x: 0, z: 10 }];
+  ped.wpIndex = 0;
+  ped.bonked = false;
+  ped.hitCooldown = 0;
+  ped.yellCooldown = 0;
+  const truck = createInitialTruck(0, 2.4, 0);
+  truck.speed = 2;
+  truck.vx = 0;
+  truck.vz = 2;
+
+  stepPedestrians([ped], truck, 0.03, []);
+  assert.ok((ped as any).avoidTimer > 0, 'Expected pedestrian avoidance timer');
+  assert.notEqual((ped as any).avoidSide, 0, 'Expected a sidestep direction');
+});
+
+test('pedestrians sidestep nearby traffic', async () => {
+  const { generateShiftLayout, createInitialPedestrians, createInitialTraffic } = await import('./townLayout');
+  const { stepPedestrians } = await import('./entities');
+  const layout = generateShiftLayout(1);
+  const ped = createInitialPedestrians(layout)[0];
+  ped.x = 0;
+  ped.z = 0;
+  ped.heading = 0;
+  ped.speed = 1.45;
+  ped.waypoints = [{ x: 0, z: 10 }];
+  ped.wpIndex = 0;
+  ped.bonked = false;
+  ped.hitCooldown = 0;
+  ped.yellCooldown = 0;
+  const truck = createInitialTruck(100, 100, 0);
+  const car = createInitialTraffic(layout)[0];
+  car.x = 0;
+  car.z = 2.4;
+  car.heading = Math.PI;
+  car.speed = 2;
+  car.baseSpeed = 2;
+
+  stepPedestrians([ped], truck, 0.03, [], [car]);
+  assert.ok((ped as any).avoidTimer > 0, 'Expected pedestrian traffic avoidance timer');
+  assert.notEqual((ped as any).avoidSide, 0, 'Expected a traffic sidestep direction');
+});
+

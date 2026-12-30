@@ -1997,6 +1997,8 @@ export function createInitialPedestrians(layout: TownLayout): Pedestrian[] {
       hitCooldown: 0,
       yellCooldown: 0,
       yellTimer: 0,
+      avoidTimer: 0,
+      avoidSide: 0,
     });
   }
   return peds;
