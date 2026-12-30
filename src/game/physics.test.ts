@@ -566,9 +566,10 @@ test('computeShiftGrade awards S/A for clean fast shift and F for skipped shift'
   assert.equal(skipped.skipped, true);
 });
 
-test('shifts 1-5 generate unique archetypes, dynamic sizes, new buildings, parking lots, icy trees, and car styles', async () => {
+test('shifts 1-5 generate unique archetypes, dynamic sizes, varied buildings, parking lots, icy trees, and car styles', async () => {
   const { generateShiftLayout, createInitialTraffic } = await import('./townLayout');
   const archetypes = new Set<string>();
+  const buildingKinds = new Set<string>();
   const sizes = new Set<number>();
   const treeSpecies = new Set<string>();
   const carStyles = new Set<string>();
@@ -580,6 +581,7 @@ test('shifts 1-5 generate unique archetypes, dynamic sizes, new buildings, parki
     const l = generateShiftLayout(s);
     archetypes.add(l.archetype);
     sizes.add(l.worldSize);
+    for (const c of l.cabins) buildingKinds.add(c.kind);
     if (l.cabins.some((c) => c.kind === 'water_tower')) sawWaterTower = true;
     if (l.cabins.some((c) => c.kind === 'business')) sawBusiness = true;
     if (l.parkingLots.length > 0) sawParkingLot = true;
@@ -596,6 +598,10 @@ test('shifts 1-5 generate unique archetypes, dynamic sizes, new buildings, parki
   assert.equal(sawWaterTower, true, 'Expected water tower building generated');
   assert.equal(sawBusiness, true, 'Expected business buildings generated');
   assert.equal(sawParkingLot, true, 'Expected parking lots generated');
+  assert.ok(
+    buildingKinds.has('inn') && buildingKinds.has('barn') && buildingKinds.has('workshop'),
+    `Expected inn, barn, and workshop building variety, got ${Array.from(buildingKinds).join(', ')}`,
+  );
   assert.ok(treeSpecies.has('pine') && treeSpecies.has('frost_oak') && treeSpecies.has('ice_birch'));
   assert.ok(carStyles.size >= 3, `Expected varied car styles, got ${Array.from(carStyles).join(', ')}`);
 });

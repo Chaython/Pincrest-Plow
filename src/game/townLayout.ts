@@ -11,7 +11,15 @@ import type {
   TrafficCar,
 } from './types';
 
-export type BuildingKind = 'cabin' | 'clocktower' | 'garage' | 'business' | 'water_tower';
+export type BuildingKind =
+  | 'cabin'
+  | 'clocktower'
+  | 'garage'
+  | 'business'
+  | 'water_tower'
+  | 'inn'
+  | 'barn'
+  | 'workshop';
 export type TreeSpecies = 'pine' | 'frost_oak' | 'ice_birch';
 
 export interface CabinPlacement {
@@ -135,7 +143,11 @@ function clampValue(v: number, lo: number, hi: number): number {
 }
 
 export function storiesForHeight(kind: BuildingKind, h: number): number {
-  if (kind === 'business') return clampValue(Math.round(h / 2.75), 1, 3);
+  if (kind === 'business' || kind === 'workshop') {
+    return clampValue(Math.round(h / 2.75), 1, kind === 'workshop' ? 2 : 3);
+  }
+  if (kind === 'inn') return clampValue(Math.round(h / 3.1), 1, 3);
+  if (kind === 'barn') return 1;
   if (kind === 'cabin') return h >= 4.4 ? 2 : 1;
   return 1;
 }
@@ -650,10 +662,23 @@ export function generateShiftLayout(shift: number): TownLayout {
     rotY: number,
     commercial: boolean,
   ) => {
-    const kind: BuildingKind = commercial ? 'business' : 'cabin';
+    const kindRoll = rand();
+    const kind: BuildingKind = commercial
+      ? kindRoll < 0.24
+        ? 'workshop'
+        : 'business'
+      : kindRoll < 0.14
+        ? 'inn'
+        : kindRoll < 0.26
+          ? 'barn'
+          : 'cabin';
     let h: number;
-    if (commercial) {
+    if (commercial || kind === 'workshop') {
       h = rand() < 0.35 ? 8.1 + rand() * 0.5 : 5.4 + rand() * 0.5;
+    } else if (kind === 'inn') {
+      h = 4.4 + rand() * 0.8;
+    } else if (kind === 'barn') {
+      h = 2.8 + rand() * 0.5;
     } else {
       h = rand() < 0.40 ? 4.7 + rand() * 0.4 : 2.5 + rand() * 0.62;
     }
@@ -661,14 +686,27 @@ export function generateShiftLayout(shift: number): TownLayout {
       id,
       x,
       z,
-      w: commercial ? w + 0.25 : w,
+      w: commercial || kind === 'workshop' ? w + 0.25 : w,
       d,
       h,
       rotY,
-      wallColor: commercial ? pickBizWall() : pickWall(),
-      roofColor: commercial ? 0x3b4958 : pickRoof(),
+      wallColor:
+        kind === 'barn'
+          ? 0x8f3f32
+          : kind === 'inn'
+            ? 0x9b6b43
+            : commercial || kind === 'workshop'
+              ? pickBizWall()
+              : pickWall(),
+      roofColor:
+        kind === 'barn'
+          ? 0x3b4958
+          : commercial || kind === 'workshop'
+            ? 0x3b4958
+            : pickRoof(),
       kind,
-      awningColor: commercial ? pickAwning() : undefined,
+      awningColor:
+        kind === 'inn' || commercial || kind === 'workshop' ? pickAwning() : undefined,
       stories: storiesForHeight(kind, h),
     });
   };

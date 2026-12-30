@@ -329,7 +329,16 @@ export interface RectCollider {
   z: number;
   halfW: number;
   halfD: number;
-  kind: 'cabin' | 'clocktower' | 'garage' | 'business' | 'water_tower' | 'fence';
+  kind:
+    | 'cabin'
+    | 'clocktower'
+    | 'garage'
+    | 'business'
+    | 'water_tower'
+    | 'inn'
+    | 'barn'
+    | 'workshop'
+    | 'fence';
   hp: number;
   maxHp: number;
   damageLevel: number; // 0..3

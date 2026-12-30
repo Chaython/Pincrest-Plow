@@ -12,7 +12,7 @@ export function createCabin(
   if (placement.kind === 'water_tower') {
     return createWaterTower(placement, textures);
   }
-  if (placement.kind === 'business') {
+  if (placement.kind === 'business' || placement.kind === 'workshop') {
     return createBusinessBuilding(placement, textures);
   }
   const group = new THREE.Group();
@@ -360,6 +360,61 @@ export function createCabin(
     group.add(canopy);
   }
 
+  // Distinct inn and barn frontages share the cabin's existing materials so
+  // the static details are included in the normal geometry batch.
+  if (placement.kind === 'inn') {
+    const signFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(2.5, w * 0.62), 0.72, 0.18),
+      trimMat,
+    );
+    signFrame.position.set(0, 2.75, d * 0.5 + 0.2);
+    group.add(signFrame);
+    const signPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(2.1, w * 0.52), 0.48, 0.2),
+      roofMat,
+    );
+    signPanel.position.set(0, 2.75, d * 0.5 + 0.31);
+    group.add(signPanel);
+    const signSnow = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(2.6, w * 0.66), 0.09, 0.28),
+      snowMat,
+    );
+    signSnow.position.set(0, 3.14, d * 0.5 + 0.22);
+    group.add(signSnow);
+    // A small balcony rail makes the inn silhouette distinct from a cabin.
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.1), trimMat);
+      rail.position.set(side * w * 0.22, 2.15, d * 0.5 + 0.42);
+      group.add(rail);
+    }
+  }
+
+  if (placement.kind === 'barn') {
+    const barnDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(2.5, w * 0.62), 1.85, 0.18),
+      doorMat,
+    );
+    barnDoor.position.set(0, 1.0, d * 0.5 + 0.11);
+    group.add(barnDoor);
+    for (const side of [-1, 1]) {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.65, 0.2), trimMat);
+      brace.position.set(side * 0.55, 1.0, d * 0.5 + 0.23);
+      brace.rotation.z = side * 0.55;
+      group.add(brace);
+    }
+    // Compact side silo with a snowy cap; still static and batchable scenery.
+    const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 2.8, 10), stoneMat);
+    silo.position.set(w * 0.5 + 0.62, 1.4, -d * 0.2);
+    silo.castShadow = true;
+    group.add(silo);
+    const siloRoof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.65, 10), roofMat);
+    siloRoof.position.set(w * 0.5 + 0.62, 3.12, -d * 0.2);
+    group.add(siloRoof);
+    const siloSnow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.25, 10), snowMat);
+    siloSnow.position.set(w * 0.5 + 0.62, 3.48, -d * 0.2);
+    group.add(siloSnow);
+  }
+
   // Roof caps can move together with roofGroup damage; batching preserves that pivot.
   batchStaticMeshes(roofGroup);
   const dynamicMeshes = new Set<THREE.Object3D>([
@@ -606,6 +661,31 @@ function createBusinessBuilding(
   pointLight.position.set(0, h * 0.5, d * 0.5 + 0.6);
   group.add(pointLight);
   group.userData.pointLight = pointLight;
+  if (placement.kind === 'workshop') {
+    // Loading bay, roof vents and a broad workshop fascia distinguish this
+    // from the ordinary storefront business model.
+    const loadingDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(2.8, w * 0.48), 1.75, 0.18),
+      trimMat,
+    );
+    loadingDoor.position.set(0, 0.9, d * 0.5 + 0.12);
+    group.add(loadingDoor);
+    for (const side of [-1, 1]) {
+      const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.7, 8), trimMat);
+      vent.position.set(side * w * 0.24, h + 0.62, -d * 0.18);
+      group.add(vent);
+      const ventCap = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.1, 8), snowMat);
+      ventCap.position.set(side * w * 0.24, h + 1.0, -d * 0.18);
+      group.add(ventCap);
+    }
+    const workshopSign = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(3.4, w * 0.62), 0.48, 0.16),
+      trimMat,
+    );
+    workshopSign.position.set(0, 2.75, d * 0.5 + 0.16);
+    group.add(workshopSign);
+  }
+
   batchStaticMeshes(group, new Set([awning, ...windowPanes]));
   return group;
 }
