@@ -1,4 +1,11 @@
-import type { DamageEvent, Pedestrian, TrafficCar, TruckState } from './types';
+import type {
+  CircleCollider,
+  DamageEvent,
+  Pedestrian,
+  RectCollider,
+  TrafficCar,
+  TruckState,
+} from './types';
 
 function wrapAngle(a: number): number {
   let r = a;
@@ -8,6 +15,92 @@ function wrapAngle(a: number): number {
 }
 
 const WORLD_CAR_LIMIT = 24.4;
+
+/**
+ * Cheap world collision response for AI cars. Buildings use the same AABB
+ * footprints as the plow, while trees/rocks use their circle colliders. Broken
+ * and felled scenery no longer blocks traffic.
+ */
+function resolveTrafficWorldCollisions(
+  car: TrafficCar,
+  rectColliders: RectCollider[],
+  circleColliders: CircleCollider[],
+): void {
+  // A slightly smaller radius keeps AI cars nimble on narrow road lanes.
+  const radius = Math.max(0.42, car.radius * 0.72);
+
+  for (let i = 0; i < rectColliders.length; i++) {
+    const r = rectColliders[i];
+    if (r.broken) continue;
+    const reach = radius + 0.35;
+    // Broad phase avoids square roots and closest-point work for distant buildings.
+    if (
+      Math.abs(car.x - r.x) > r.halfW + reach ||
+      Math.abs(car.z - r.z) > r.halfD + reach
+    ) {
+      continue;
+    }
+
+    const closestX = Math.max(r.x - r.halfW, Math.min(car.x, r.x + r.halfW));
+    const closestZ = Math.max(r.z - r.halfD, Math.min(car.z, r.z + r.halfD));
+    const dx = car.x - closestX;
+    const dz = car.z - closestZ;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= radius * radius) continue;
+
+    let nx = 0;
+    let nz = 1;
+    let overlap = radius - Math.sqrt(distSq);
+    if (distSq > 0.0001) {
+      const dist = Math.sqrt(distSq);
+      nx = dx / dist;
+      nz = dz / dist;
+    } else {
+      // Center is inside the footprint: exit through the nearest expanded face.
+      const penX = r.halfW + radius - Math.abs(car.x - r.x);
+      const penZ = r.halfD + radius - Math.abs(car.z - r.z);
+      if (penX < penZ) {
+        nx = car.x >= r.x ? 1 : -1;
+        nz = 0;
+        overlap = penX;
+      } else {
+        nx = 0;
+        nz = car.z >= r.z ? 1 : -1;
+        overlap = penZ;
+      }
+    }
+    car.x += nx * (overlap + 0.015);
+    car.z += nz * (overlap + 0.015);
+    car.speed *= 0.55;
+    car.pushVx *= 0.72;
+    car.pushVz *= 0.72;
+  }
+
+  for (let i = 0; i < circleColliders.length; i++) {
+    const c = circleColliders[i];
+    if (c.felled) continue;
+    const minDist = radius + c.radius;
+    const dx = car.x - c.x;
+    const dz = car.z - c.z;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= minDist * minDist) continue;
+
+    let nx = 1;
+    let nz = 0;
+    let overlap = minDist;
+    if (distSq > 0.0001) {
+      const dist = Math.sqrt(distSq);
+      nx = dx / dist;
+      nz = dz / dist;
+      overlap = minDist - dist;
+    }
+    car.x += nx * (overlap + 0.015);
+    car.z += nz * (overlap + 0.015);
+    car.speed *= 0.55;
+    car.pushVx *= 0.72;
+    car.pushVz *= 0.72;
+  }
+}
 
 /**
  * Steps right-hand-lane traffic cars smoothly along their waypoint loop,
@@ -22,6 +115,8 @@ export function stepTrafficCars(
   damageEvents: DamageEvent[],
   pushState: { count: number } = { count: 0 },
   worldCarLimit = WORLD_CAR_LIMIT,
+  rectColliders: RectCollider[] = [],
+  circleColliders: CircleCollider[] = [],
 ): { hornCount: number; pushedCount: number } {
   const clampedDt = Math.min(Math.max(dt, 0), 0.05);
   let hornCount = 0;
@@ -108,6 +203,11 @@ export function stepTrafficCars(
     car.speed += (targetSpeed - car.speed) * (1 - Math.exp(-5.0 * clampedDt));
     car.x += Math.sin(car.heading) * car.speed * clampedDt;
     car.z += Math.cos(car.heading) * car.speed * clampedDt;
+
+    // Keep AI cars out of solid buildings and natural scenery before car/car response.
+    if (rectColliders.length > 0 || circleColliders.length > 0) {
+      resolveTrafficWorldCollisions(car, rectColliders, circleColliders);
+    }
 
     // Solid pushable collision between heavy plow truck & lighter traffic car
     const minDist = 1.25 + car.radius;

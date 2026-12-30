@@ -310,6 +310,65 @@ test('traffic cars and pedestrians collide, emit fines, and reduce plow HP', asy
   assert.ok(truck.hp < hpAfterCar);
 });
 
+test('AI traffic is pushed out of solid building and scenery colliders', async () => {
+  const { createInitialTraffic, generateShiftLayout } = await import('./townLayout');
+  const { stepTrafficCars } = await import('./entities');
+  const layout = generateShiftLayout(1);
+  const car = createInitialTraffic(layout)[0];
+  car.x = 0;
+  car.z = 0;
+  car.speed = 0;
+  car.baseSpeed = 0;
+  car.stalledTimer = 10;
+  car.pushVx = 0;
+  car.pushVz = 0;
+  car.waypoints = [{ x: 100, z: 100 }];
+  car.wpIndex = 0;
+
+  const rect = {
+    id: 'test_house',
+    x: 0,
+    z: 0,
+    halfW: 2,
+    halfD: 1,
+    kind: 'cabin' as const,
+    hp: 3,
+    maxHp: 3,
+    damageLevel: 0,
+    broken: false,
+    hitCooldown: 0,
+    wobble: 0,
+    fallAngle: 0,
+    fallDirX: 0,
+    fallDirZ: 1,
+  };
+  const circle = {
+    id: 'test_tree',
+    x: 8,
+    z: 0,
+    radius: 0.58,
+    kind: 'tree' as const,
+    hp: 2,
+    maxHp: 2,
+    damageLevel: 0,
+    felled: false,
+    hitCooldown: 0,
+    wobble: 0,
+    fallAngle: 0,
+    fallDirX: 1,
+    fallDirZ: 0,
+  };
+  const truck = createInitialTruck(100, 100, 0);
+  stepTrafficCars([car], truck, 0.03, [], { count: 0 }, 100, [rect], [circle]);
+
+  assert.ok(Math.abs(car.z) > 1, 'Expected building collision to push the AI car out');
+  car.x = 8;
+  car.z = 0;
+  car.stalledTimer = 10;
+  stepTrafficCars([car], truck, 0.03, [], { count: 0 }, 100, [], [circle]);
+  assert.ok(Math.hypot(car.x - 8, car.z) >= 0.42 + 0.58, 'Expected tree collision to separate the AI car');
+});
+
 test('snow grid requires both lanes on every road cleared', () => {
   const grid = new SnowGrid(48);
   const initial = grid.getLaneStatuses(70);

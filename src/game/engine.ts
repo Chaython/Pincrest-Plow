@@ -1970,6 +1970,8 @@ export class SnowPlowEngine {
       out.damageEvents,
       this.pushState,
       this.layout.worldHalf - 2.6,
+      this.rectColliders,
+      this.circleColliders,
     );
     if (trafficRes.hornCount > 0 && !out.damageEvents.some((e) => e.kind === 'traffic')) {
       this.audio.playTrafficHonk();
