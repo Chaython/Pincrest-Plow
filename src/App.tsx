@@ -77,6 +77,7 @@ const INITIAL_HUD: HudSnapshot = {
   shiftGrades: {},
   highestShift: 1,
   highGraphics: false,
+  internalResolution: 0,
   forcedTime: 'auto',
   snowMode: 'normal',
   seedPhrase: 'Frostbite Harbor · Level 1',
@@ -212,6 +213,7 @@ export default function App() {
           onSetBladeLevel={(lvl) => engineRef.current?.setActiveBladeLevel(lvl)}
           onSkipShift={() => engineRef.current?.skipShift()}
           onSetHighGraphics={(on) => engineRef.current?.setHighGraphics(on)}
+          onSetInternalResolution={(scale) => engineRef.current?.setInternalResolution(scale)}
           onSetForcedTime={(m) => engineRef.current?.setForcedTime(m)}
           onSetSnowMode={(m) => engineRef.current?.setSnowMode(m)}
           onLoadLevel={(n) => engineRef.current?.loadLevel(n)}

@@ -734,6 +734,7 @@ export const DEFAULT_SAVE: SaveData = {
   activeBladeLevel: 1,
   truckHp: 100,
   highGraphics: false,
+  internalResolution: 0, // Auto: preserve the device-specific default render scale
   forcedTime: 'auto',
   snowMode: 'normal',
 };
@@ -868,6 +869,13 @@ export function loadSaveData(): SaveData {
           ? Math.max(0, Math.min(100, Math.round(parsed.truckHp)))
           : 100,
       highGraphics: parsed.highGraphics === true,
+      internalResolution:
+        typeof parsed.internalResolution === 'number' &&
+        Number.isFinite(parsed.internalResolution) &&
+        parsed.internalResolution >= 0.5 &&
+        parsed.internalResolution <= 2
+          ? parsed.internalResolution
+          : 0,
       forcedTime: ['auto', 'day', 'evening', 'night'].includes(parsed.forcedTime as string) ? (parsed.forcedTime as SaveData['forcedTime']) : 'auto',
       snowMode: parsed.snowMode === 'ultra' ? 'ultra' : 'normal',
     };

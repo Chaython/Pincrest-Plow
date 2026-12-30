@@ -292,12 +292,7 @@ export class SnowPlowEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.88;
-    const pixelRatioCap = this.isMobile ? (this.save.highGraphics ? 1.5 : 1) : 2;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl || (this.isMobile && !this.save.highGraphics)
-        ? 1
-        : Math.min(window.devicePixelRatio, pixelRatioCap),
-    );
+    this.renderer.setPixelRatio(this.currentPixelRatio());
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1000,6 +995,32 @@ export class SnowPlowEngine {
     this.setMode(target);
   }
 
+  private currentPixelRatio(): number {
+    if (this.save.internalResolution > 0) return this.save.internalResolution;
+    if (this.isSoftwareGl) return 1;
+    if (this.isMobile) {
+      return this.save.highGraphics
+        ? Math.min(window.devicePixelRatio, 1.5)
+        : 1;
+    }
+    return Math.min(window.devicePixelRatio, 2);
+  }
+
+  private applyPixelRatio(): void {
+    this.renderer.setPixelRatio(this.currentPixelRatio());
+  }
+
+  setInternalResolution(scale: number): void {
+    const next =
+      Number.isFinite(scale) && scale > 0
+        ? Math.max(0.5, Math.min(2, scale))
+        : 0;
+    this.save.internalResolution = next;
+    persistSaveData(this.save);
+    this.applyPixelRatio();
+    this.emitHud();
+  }
+
   setHighGraphics(on: boolean): void {
     this.save.highGraphics = on;
     persistSaveData(this.save);
@@ -1009,14 +1030,7 @@ export class SnowPlowEngine {
   }
 
   private applyHighGraphics(): void {
-    const pixelRatio = this.isSoftwareGl
-      ? 1
-      : this.isMobile
-        ? this.save.highGraphics
-          ? Math.min(window.devicePixelRatio, 1.5)
-          : 1
-        : Math.min(window.devicePixelRatio, 2);
-    this.renderer.setPixelRatio(pixelRatio);
+    this.applyPixelRatio();
     const shadowsEnabled = !this.isSoftwareGl && (!this.isMobile || this.save.highGraphics);
     this.renderer.shadowMap.enabled = shadowsEnabled;
     this.sunLight.castShadow = shadowsEnabled;
@@ -2796,6 +2810,7 @@ export class SnowPlowEngine {
       shiftGrades: { ...this.save.shiftGrades },
       highestShift: this.save.highestShift,
       highGraphics: this.save.highGraphics,
+      internalResolution: this.save.internalResolution,
       forcedTime: this.save.forcedTime,
       snowMode: this.save.snowMode,
       seedPhrase: seedPhraseForShift(this.shift),

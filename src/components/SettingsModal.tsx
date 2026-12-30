@@ -16,6 +16,7 @@ interface SettingsModalProps {
   onSetBladeLevel: (level: number) => void;
   onSkipShift: () => void;
   onSetHighGraphics: (on: boolean) => void;
+  onSetInternalResolution: (scale: number) => void;
   onSetForcedTime: (mode: 'auto' | 'day' | 'evening' | 'night') => void;
   onSetSnowMode: (mode: 'normal' | 'ultra') => void;
   onLoadLevel: (shift: number) => void;
@@ -23,6 +24,15 @@ interface SettingsModalProps {
   onGoToSeed: (phrase: string) => void;
   onClose: () => void;
 }
+
+const INTERNAL_RESOLUTION_OPTIONS = [
+  { value: 0, label: 'Auto' },
+  { value: 0.5, label: '50%' },
+  { value: 0.75, label: '75%' },
+  { value: 1, label: '100%' },
+  { value: 1.5, label: '150%' },
+  { value: 2, label: '200%' },
+] as const;
 
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -45,6 +55,7 @@ export function SettingsModal({
   onSetBladeLevel,
   onSkipShift,
   onSetHighGraphics,
+  onSetInternalResolution,
   onSetForcedTime,
   onSetSnowMode,
   onLoadLevel,
@@ -381,7 +392,7 @@ export function SettingsModal({
                   Advanced Graphics
                 </h3>
                 <p className="text-xs text-[#615749] mt-1">
-                  Lighting, shadows, time of day &amp; snow quality in one place.
+                  Resolution, lighting, shadows, time of day &amp; snow quality in one place.
                 </p>
               </div>
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#2d6a4f] bg-[#e2f2e9] px-2 py-1 rounded border border-[#a9cdb7] shrink-0">
@@ -407,6 +418,45 @@ export function SettingsModal({
                   {hud.highGraphics ? 'ON' : 'OFF'}
                 </button>
               </div>
+            </div>
+
+            <div className="mt-3 rounded-lg border border-[#d5c5ab] bg-[#fcf8ef] p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-bold text-[#1d2b3a] text-xs">Internal Resolution</h4>
+                  <p className="text-xs text-[#615749] mt-1">
+                    Render scale for the 3D canvas. Auto keeps device defaults.
+                  </p>
+                </div>
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#2d6a4f] bg-[#e2f2e9] px-2 py-1 rounded border border-[#a9cdb7] shrink-0">
+                  {hud.internalResolution > 0
+                    ? `${Math.round(hud.internalResolution * 100)}%`
+                    : 'Auto'}
+                </span>
+              </div>
+              <div
+                data-testid="internal-resolution-selector"
+                className="mt-2 grid grid-cols-3 gap-1.5"
+              >
+                {INTERNAL_RESOLUTION_OPTIONS.map((option) => {
+                  const selected = hud.internalResolution === option.value;
+                  return (
+                    <button
+                      key={option.label}
+                      type="button"
+                      aria-pressed={selected}
+                      aria-label={`Internal resolution ${option.label}`}
+                      onClick={() => onSetInternalResolution(option.value)}
+                      className={selected ? 'py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-[#2d6a4f] text-white border-[#1f4d39]' : 'py-1.5 rounded-lg text-xs font-bold cursor-pointer border btn-alpine-secondary'}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[10px] font-semibold text-[#685d4e]">
+                Auto preserves DPR 1 on mobile's low-power default.
+              </p>
             </div>
 
             <div className="mt-3 rounded-lg border border-[#d5c5ab] bg-[#fcf8ef] p-3">
@@ -450,7 +500,7 @@ export function SettingsModal({
             </div>
 
             <p className="mt-3 text-[11px] font-semibold text-[#685d4e] text-center">
-              Low-power default: High Graphics off + Normal snow.
+              Low-power default: High Graphics off + Normal snow + Auto resolution.
             </p>
           </div>
           <LevelSelector hud={hud} onLoadLevel={onLoadLevel} onRandomLevel={onRandomLevel} onGoToSeed={onGoToSeed} />

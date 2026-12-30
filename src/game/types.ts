@@ -72,6 +72,8 @@ export interface SaveData {
   activeBladeLevel: number;
   truckHp: number;
   highGraphics: boolean;
+  /** 0 = automatic device pixel ratio; positive values are internal render scales. */
+  internalResolution: number;
   forcedTime: 'auto' | 'day' | 'evening' | 'night';
   snowMode: 'normal' | 'ultra';
 }
@@ -285,6 +287,8 @@ export interface HudSnapshot {
   shiftGrades: Record<number, ShiftGrade>;
   highestShift: number;
   highGraphics: boolean;
+  /** 0 = automatic device pixel ratio; positive values are internal render scales. */
+  internalResolution: number;
   forcedTime: 'auto' | 'day' | 'evening' | 'night';
   snowMode: 'normal' | 'ultra';
   seedPhrase: string;
