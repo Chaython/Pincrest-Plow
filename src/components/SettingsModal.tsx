@@ -371,36 +371,87 @@ export function SettingsModal({
               Skip to Shift {hud.shift + 1}
             </button>
           </div>
-          <div className="rounded-xl bg-[#f3ece0] border border-[#d5c5ab] p-3.5 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-[#1d2b3a] text-sm sm:text-base">High Graphics</h3>
-              <p className="text-xs text-[#615749]">Emissive windows &amp; lamps, dynamic point lighting, 2048px shadows.</p>
+          <div
+            data-testid="advanced-graphics-panel"
+            className="rounded-xl bg-[#f3ece0] border border-[#d5c5ab] p-3.5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-[#1d2b3a] text-sm sm:text-base">
+                  Advanced Graphics
+                </h3>
+                <p className="text-xs text-[#615749] mt-1">
+                  Lighting, shadows, time of day &amp; snow quality in one place.
+                </p>
+              </div>
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#2d6a4f] bg-[#e2f2e9] px-2 py-1 rounded border border-[#a9cdb7] shrink-0">
+                {hud.highGraphics ? 'High' : 'Low-power'}
+              </span>
             </div>
-            <button type="button" aria-pressed={hud.highGraphics} onClick={() => onSetHighGraphics(!hud.highGraphics)} className={hud.highGraphics ? 'px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-[#2d6a4f] text-white border-[#1f4d39]' : 'px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer border btn-alpine-secondary'}>
-              {hud.highGraphics ? 'ON' : 'OFF'}
-            </button>
-          </div>
-          <div className="rounded-xl bg-[#f3ece0] border border-[#d5c5ab] p-3.5">
-            <h3 className="font-bold text-[#1d2b3a] text-sm sm:text-base">Time of Day</h3>
-            <p className="text-xs text-[#615749] mt-1">Force daytime, evening, or night — auto cycles naturally.</p>
-            <div className="mt-2 flex gap-1.5">
-              {(['auto', 'day', 'evening', 'night'] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={hud.forcedTime === m} onClick={() => onSetForcedTime(m)} className={hud.forcedTime === m ? 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-[#2d6a4f] text-white border-[#1f4d39]' : 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border btn-alpine-secondary'}>
-                  {m === 'auto' ? 'Auto' : m === 'evening' ? 'Evening' : m === 'day' ? 'Day' : 'Night'}
+
+            <div className="mt-3 rounded-lg border border-[#d5c5ab] bg-[#fcf8ef] p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-bold text-[#1d2b3a] text-xs">High Graphics</h4>
+                  <p className="text-xs text-[#615749] mt-1">
+                    Emissive windows &amp; lamps, dynamic point lighting, 2048px shadows.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="high-graphics-toggle"
+                  aria-pressed={hud.highGraphics}
+                  onClick={() => onSetHighGraphics(!hud.highGraphics)}
+                  className={hud.highGraphics ? 'px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-[#2d6a4f] text-white border-[#1f4d39]' : 'px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer border btn-alpine-secondary'}
+                >
+                  {hud.highGraphics ? 'ON' : 'OFF'}
                 </button>
-              ))}
+              </div>
             </div>
-          </div>
-          <div className="rounded-xl bg-[#f3ece0] border border-[#d5c5ab] p-3.5">
-            <h3 className="font-bold text-[#1d2b3a] text-sm sm:text-base">Snow Mode</h3>
-            <p className="text-xs text-[#615749] mt-1">Ultra: individual grains, beading &amp; real deposition physics. Normal: basic gameplay.</p>
-            <div className="mt-2 flex gap-1.5">
-              {(['normal', 'ultra'] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={hud.snowMode === m} onClick={() => onSetSnowMode(m)} className={hud.snowMode === m ? 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-[#2d6a4f] text-white border-[#1f4d39]' : 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border btn-alpine-secondary'}>
-                  {m === 'normal' ? 'Normal' : 'Ultra Realistic'}
-                </button>
-              ))}
+
+            <div className="mt-3 rounded-lg border border-[#d5c5ab] bg-[#fcf8ef] p-3">
+              <h4 className="font-bold text-[#1d2b3a] text-xs">Time of Day</h4>
+              <p className="text-xs text-[#615749] mt-1">
+                Force daytime, evening, or night — auto cycles naturally.
+              </p>
+              <div className="mt-2 flex gap-1.5">
+                {(['auto', 'day', 'evening', 'night'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={hud.forcedTime === m}
+                    onClick={() => onSetForcedTime(m)}
+                    className={hud.forcedTime === m ? 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-[#2d6a4f] text-white border-[#1f4d39]' : 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border btn-alpine-secondary'}
+                  >
+                    {m === 'auto' ? 'Auto' : m === 'evening' ? 'Evening' : m === 'day' ? 'Day' : 'Night'}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <div className="mt-3 rounded-lg border border-[#d5c5ab] bg-[#fcf8ef] p-3">
+              <h4 className="font-bold text-[#1d2b3a] text-xs">Snow Mode</h4>
+              <p className="text-xs text-[#615749] mt-1">
+                Ultra: individual grains, beading &amp; real deposition physics. Normal: basic gameplay.
+              </p>
+              <div className="mt-2 flex gap-1.5">
+                {(['normal', 'ultra'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={hud.snowMode === m}
+                    onClick={() => onSetSnowMode(m)}
+                    className={hud.snowMode === m ? 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border bg-[#2d6a4f] text-white border-[#1f4d39]' : 'flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border btn-alpine-secondary'}
+                  >
+                    {m === 'normal' ? 'Normal' : 'Ultra Realistic'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <p className="mt-3 text-[11px] font-semibold text-[#685d4e] text-center">
+              Low-power default: High Graphics off + Normal snow.
+            </p>
           </div>
           <LevelSelector hud={hud} onLoadLevel={onLoadLevel} onRandomLevel={onRandomLevel} onGoToSeed={onGoToSeed} />
         </div>

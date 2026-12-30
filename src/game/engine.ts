@@ -100,6 +100,7 @@ interface ParticleSlot {
 }
 
 const MAX_PARTICLES = 180;
+const SNOW_ACCUM_INTERVAL = 0.25;
 const SNOWFLAKE_COUNT = 760;
 const WIND_STREAK_COUNT = 160;
 const DAY_CYCLE_SEC = 95;
@@ -121,6 +122,7 @@ export class SnowPlowEngine {
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private renderer: THREE.WebGLRenderer;
   private isSoftwareGl: boolean;
+  private isMobile = false;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private textures: ProceduralTextures;
@@ -178,6 +180,8 @@ export class SnowPlowEngine {
   private windStreakMat: THREE.LineBasicMaterial;
   private snowNormalsDirty = false;
   private snowNormalTimer = 0;
+  private snowAccumTimer = 0;
+  private snowAccumDt = 0;
   private wind: WindSample = sampleWind(SNOW_PATTERNS[0], 0);
   private snowVisual: SnowVisualState = getSnowVisualState(0.001375, SNOW_PATTERNS[0]);
   private starPoints: THREE.Points;
@@ -274,17 +278,26 @@ export class SnowPlowEngine {
       return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     })();
 
+    const mobileUA = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    const iPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+    this.isMobile = mobileUA || iPadOS;
+
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !this.isMobile,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.88;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    const pixelRatioCap = this.isMobile ? (this.save.highGraphics ? 1.5 : 1) : 2;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl || (this.isMobile && !this.save.highGraphics)
+        ? 1
+        : Math.min(window.devicePixelRatio, pixelRatioCap),
+    );
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -295,9 +308,13 @@ export class SnowPlowEngine {
     this.scene.background = new THREE.Color(SKY_NOON);
     this.scene.fog = new THREE.FogExp2(SKY_NOON.getHex(), 0.0105);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    // Mobile default keeps PBR environment sampling out of the hot path.
+    // High Graphics still adds dynamic lights and shadows without this cost.
+    if (!this.isMobile) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
 
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.5, 190);
     this.camera.position.set(28, 28, 30);
@@ -842,15 +859,17 @@ export class SnowPlowEngine {
 
     // Warm golden glow for headlights, street lamps & intact windows at dusk/night
     const lampGlow = 2.2 + nightFactor * 2.6;
+    this.truckRig.beaconLight.visible = high;
     this.truckRig.headlightMat.emissiveIntensity = 1.2 + nightFactor * 1.9;
     this.lampMeshes.forEach((lamp, id) => {
       const col = this.circleColliders.find((c) => c.id === id);
       if (col?.felled) return;
       const bMat = lamp.userData.bulbMat as THREE.MeshStandardMaterial | undefined;
       if (bMat) bMat.emissiveIntensity = lampGlow;
-      const pl = lamp.userData.pointLight as THREE.PointLight | undefined;
+      const pl = lamp.userData.pointLight as (THREE.PointLight | THREE.SpotLight) | undefined;
       if (pl) {
         const idx = this.lampMeshes.size ? [...this.lampMeshes.keys()].indexOf(id) : 0;
+        pl.visible = high;
         pl.intensity = high ? (12 + nightFactor * 22) * (0.92 + 0.08 * Math.sin(this.beaconTimer * 7 + idx)) : 0;
       }
     });
@@ -860,7 +879,10 @@ export class SnowPlowEngine {
     }
     this.cabinMeshes.forEach((cabin) => {
       const pl = cabin.userData.pointLight as THREE.PointLight | undefined;
-      if (pl) pl.intensity = high ? 6 + nightFactor * 10 : 0;
+      if (pl) {
+        pl.visible = high;
+        pl.intensity = high ? 6 + nightFactor * 10 : 0;
+      }
       const panes = cabin.userData.windowPanes as THREE.Mesh[] | undefined;
       if (!panes) return;
       for (const pane of panes) {
@@ -987,6 +1009,18 @@ export class SnowPlowEngine {
   }
 
   private applyHighGraphics(): void {
+    const pixelRatio = this.isSoftwareGl
+      ? 1
+      : this.isMobile
+        ? this.save.highGraphics
+          ? Math.min(window.devicePixelRatio, 1.5)
+          : 1
+        : Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(pixelRatio);
+    const shadowsEnabled = !this.isSoftwareGl && (!this.isMobile || this.save.highGraphics);
+    this.renderer.shadowMap.enabled = shadowsEnabled;
+    this.sunLight.castShadow = shadowsEnabled;
+
     const size = this.save.highGraphics ? 2048 : 1024;
     if (this.sunLight.shadow.mapSize.width !== size) {
       this.sunLight.shadow.mapSize.set(size, size);
@@ -1688,6 +1722,11 @@ export class SnowPlowEngine {
     const posAttr = this.snowGeo.attributes.position as THREE.BufferAttribute;
     const colAttr = this.snowGeo.attributes.color as THREE.BufferAttribute;
     const res = this.snowGrid.res;
+    const partialSnow =
+      !forceAll &&
+      this.isMobile &&
+      !this.save.highGraphics &&
+      this.save.snowMode === 'normal';
 
     for (let gz = dirtyRect.minZ; gz <= dirtyRect.maxZ; gz++) {
       for (let gx = dirtyRect.minX; gx <= dirtyRect.maxX; gx++) {
@@ -1760,14 +1799,43 @@ export class SnowPlowEngine {
       }
     }
 
-    posAttr.needsUpdate = true;
-    colAttr.needsUpdate = true;
-    this.snowAlphaTex.needsUpdate = true;
+    if (forceAll || !partialSnow) {
+      posAttr.clearUpdateRanges();
+      colAttr.clearUpdateRanges();
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+    } else {
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+      // Upload only the dirty rows; a full-grid upload on mobile is costly.
+      for (let gz = dirtyRect.minZ; gz <= dirtyRect.maxZ; gz++) {
+        const startVertex = gz * res + dirtyRect.minX;
+        const vertexCount = dirtyRect.maxX - dirtyRect.minX + 1;
+        const posStart = startVertex * posAttr.itemSize;
+        const posCount = vertexCount * posAttr.itemSize;
+        const colStart = startVertex * colAttr.itemSize;
+        const colCount = vertexCount * colAttr.itemSize;
+        posAttr.addUpdateRange(posStart, posCount);
+        colAttr.addUpdateRange(colStart, colCount);
+      }
+    }
+    if (forceAll || !partialSnow) {
+      this.snowAlphaTex.clearUpdateRanges();
+      this.snowAlphaTex.needsUpdate = true;
+    } else {
+      // DataTexture ranges are array-element offsets and must stay within one row.
+      for (let gz = dirtyRect.minZ; gz <= dirtyRect.maxZ; gz++) {
+        const start = (gz * res + dirtyRect.minX) * 4;
+        const count = (dirtyRect.maxX - dirtyRect.minX + 1) * 4;
+        this.snowAlphaTex.addUpdateRange(start, count);
+      }
+      this.snowAlphaTex.needsUpdate = true;
+    }
     if (forceAll) {
       this.snowGeo.computeVertexNormals();
       this.snowNormalsDirty = false;
     } else {
-      this.snowNormalsDirty = true;
+      this.snowNormalsDirty = !partialSnow;
     }
   }
 
@@ -1812,7 +1880,10 @@ export class SnowPlowEngine {
     const rMat = this.truckRig.beaconRight.material as THREE.MeshStandardMaterial;
     lMat.emissiveIntensity = beaconPhase > 0 ? 2.4 : 0.3;
     rMat.emissiveIntensity = beaconPhase <= 0 ? 2.4 : 0.3;
-    this.truckRig.beaconLight.intensity = 1.0 + Math.abs(beaconPhase) * 0.9;
+    this.truckRig.beaconLight.visible = this.save.highGraphics;
+    this.truckRig.beaconLight.intensity = this.save.highGraphics
+      ? 1.0 + Math.abs(beaconPhase) * 0.9
+      : 0;
 
     const ringPulse = 1 + Math.sin(this.beaconTimer * 2.5) * 0.03;
     this.garageRingMesh.scale.setScalar(ringPulse);
@@ -2153,16 +2224,40 @@ export class SnowPlowEngine {
       );
     }
 
-    // Shift-specific snow accumulation rate, steered by the live wind vector
-    if (shiftCfg.snowfallRate > 0) {
-      if (this.save.snowMode === 'ultra') this.snowGrid.addSnowfallUltra(shiftCfg.snowfallRate, dt, this.wind);
-      else this.snowGrid.addSnowfall(shiftCfg.snowfallRate, dt, this.wind);
+    const lowPowerSnow =
+      this.isMobile && !this.save.highGraphics && this.save.snowMode === 'normal';
+    if (!lowPowerSnow) {
+      // Desktop and High Graphics retain the original per-frame accumulation.
+      if (shiftCfg.snowfallRate > 0) {
+        if (this.save.snowMode === 'ultra') {
+          this.snowGrid.addSnowfallUltra(shiftCfg.snowfallRate, dt, this.wind);
+        } else {
+          this.snowGrid.addSnowfall(shiftCfg.snowfallRate, dt, this.wind);
+        }
+      }
+    } else {
+      // Mobile default accumulates in small batches instead of scanning every frame.
+      this.snowAccumTimer += dt;
+      this.snowAccumDt += dt;
+      if (this.snowAccumTimer >= SNOW_ACCUM_INTERVAL) {
+        const accumulatedDt = this.snowAccumDt;
+        this.snowAccumTimer = 0;
+        this.snowAccumDt = 0;
+        if (shiftCfg.snowfallRate > 0) {
+          if (this.save.snowMode === 'ultra') {
+            this.snowGrid.addSnowfallUltra(shiftCfg.snowfallRate, accumulatedDt, this.wind);
+          } else {
+            this.snowGrid.addSnowfall(shiftCfg.snowfallRate, accumulatedDt, this.wind);
+          }
+        }
+      }
     }
 
     this.syncSnowMesh(false);
-    // Throttled normal recompute so dynamic sunlight highlights freshly plowed 3D snow berms
+    // Mobile default keeps the initial normals; High Graphics recomputes them throttled.
     this.snowNormalTimer += dt;
-    if (this.snowNormalsDirty && this.snowNormalTimer >= 0.14) {
+    const dynamicSnow = !lowPowerSnow;
+    if (dynamicSnow && this.snowNormalsDirty && this.snowNormalTimer >= 0.14) {
       this.snowNormalTimer = 0;
       this.snowNormalsDirty = false;
       this.snowGeo.computeVertexNormals();

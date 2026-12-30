@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { batchStaticMeshes } from './geometryBatching';
 import type { ProceduralTextures } from './textures';
 import type { CabinPlacement, FencePlacement, RockPlacement, TreePlacement } from './townLayout';
 import type { CarBodyStyle, PickupKind } from './types';
@@ -358,6 +359,19 @@ export function createCabin(
     canopy.castShadow = true;
     group.add(canopy);
   }
+
+  // Roof caps can move together with roofGroup damage; batching preserves that pivot.
+  batchStaticMeshes(roofGroup);
+  const dynamicMeshes = new Set<THREE.Object3D>([
+    ...damageLevel1Parts,
+    ...damageLevel2Parts,
+    ...damageLevel3Parts,
+    ...windowPanes,
+    chimney,
+    chimneyCap,
+    awning,
+  ]);
+  batchStaticMeshes(group, dynamicMeshes);
   return group;
 }
 
@@ -440,6 +454,7 @@ function createWaterTower(
     roof.rotation.z = lvl >= 3 ? 0.14 : lvl >= 1 ? 0.04 : 0;
     snowCap.visible = lvl < 2;
   };
+  batchStaticMeshes(group, new Set([tank, band, roof, snowCap]));
   return group;
 }
 
@@ -591,6 +606,7 @@ function createBusinessBuilding(
   pointLight.position.set(0, h * 0.5, d * 0.5 + 0.6);
   group.add(pointLight);
   group.userData.pointLight = pointLight;
+  batchStaticMeshes(group, new Set([awning, ...windowPanes]));
   return group;
 }
 
@@ -638,6 +654,7 @@ export function createLampPost(x: number, z: number): THREE.Group {
 
   group.userData.pivot = pivot;
   group.userData.bulbMat = glowMat;
+  batchStaticMeshes(pivot);
   return group;
 }
 
@@ -698,6 +715,7 @@ export function createSnowmanMesh(textures: ProceduralTextures): THREE.Group {
   topHat.position.y = 1.85;
   bodyPivot.add(topHat);
 
+  batchStaticMeshes(bodyPivot);
   return root;
 }
 
@@ -744,6 +762,7 @@ export function createPickupMesh(kind: PickupKind): THREE.Group {
     ring.rotation.x = Math.PI / 2;
     g.add(ring);
   }
+  batchStaticMeshes(g);
   return g;
 }
 
@@ -780,6 +799,7 @@ export function createFenceMesh(f: FencePlacement, textures: ProceduralTextures)
 
   g.userData.pivot = pivot;
   g.userData.rails = rails;
+  batchStaticMeshes(pivot, new Set(rails));
   return g;
 }
 
@@ -877,6 +897,7 @@ export function createSinglePineTree(t: TreePlacement): THREE.Group {
 
     group.userData.pivot = fallPivot;
     group.userData.cap = frostCap;
+    batchStaticMeshes(fallPivot);
     return group;
   }
 
@@ -908,6 +929,7 @@ export function createSinglePineTree(t: TreePlacement): THREE.Group {
 
   group.userData.pivot = fallPivot;
   group.userData.cap = cap;
+  batchStaticMeshes(fallPivot);
   return group;
 }
 
@@ -1230,6 +1252,10 @@ export function createTrafficCarMesh(
     g.userData[sx < 0 ? 'indL' : 'indR'] = ind;
   }
   g.userData.headMat = headMat;
+  const dynamicMeshes = new Set<THREE.Object3D>();
+  if (g.userData.indL) dynamicMeshes.add(g.userData.indL as THREE.Object3D);
+  if (g.userData.indR) dynamicMeshes.add(g.userData.indR as THREE.Object3D);
+  batchStaticMeshes(g, dynamicMeshes);
   return g;
 }
 

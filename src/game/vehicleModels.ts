@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DEFAULT_PAINT_COLORS } from './config';
+import { batchStaticMeshes } from './geometryBatching';
 import type { ProceduralTextures } from './textures';
 import type { UpgradeLevels, VehicleColors, VehicleType } from './types';
 
@@ -143,6 +144,8 @@ function makeCurvedBlade(
     bladeGroup.add(markerPole);
   }
 
+  batchStaticMeshes(bladeSnowMesh);
+  batchStaticMeshes(bladeGroup, new Set([heaterBar]));
   return { bladeGroup, bladeSnowMesh, heaterBar };
 }
 
@@ -736,6 +739,9 @@ export function createPlowVehicle(
   blowerChute.add(chuteLip);
   blowerChute.visible = false;
   bodyGroup.add(blowerChute);
+
+  if (trailerPivot) batchStaticMeshes(trailerPivot);
+  batchStaticMeshes(bodyGroup, new Set([beaconLeft, beaconRight]));
 
   return {
     type,

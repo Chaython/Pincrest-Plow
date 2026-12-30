@@ -539,6 +539,10 @@ export class SnowGrid {
     // so wind steers WHERE snow builds without changing overall shift pacing.
     const bias = useWind ? Math.min(0.28, 0.035 * windSpeed) : 0;
     const invHalf = 1 / Math.max(1, this.worldHalf);
+    let changedMinX = this.res;
+    let changedMaxX = -1;
+    let changedMinZ = this.res;
+    let changedMaxZ = -1;
 
     for (let gz = 0; gz < this.res; gz++) {
       const wz = this.gridToWorld(gz);
@@ -555,13 +559,24 @@ export class SnowGrid {
           localDelta = delta * (1 + bias * along);
         }
         const next = Math.min(0.92, prev + localDelta);
-        this.depths[idx] = next;
-        if (prev <= 0.16 && next > 0.16) {
-          this.clearedCells = Math.max(0, this.clearedCells - 1);
+        if (next !== prev) {
+          this.depths[idx] = next;
+          changedMinX = Math.min(changedMinX, gx);
+          changedMaxX = Math.max(changedMaxX, gx);
+          changedMinZ = Math.min(changedMinZ, gz);
+          changedMaxZ = Math.max(changedMaxZ, gz);
+          if (prev <= 0.16 && next > 0.16) {
+            this.clearedCells = Math.max(0, this.clearedCells - 1);
+          }
         }
       }
     }
-    this.markAllDirty();
+    if (changedMaxX >= 0) {
+      // Keep the existing plow dirty rectangle, but don't upload the whole grid
+      // for a small snowfall update.
+      this.expandDirty(changedMinX, changedMinZ);
+      this.expandDirty(changedMaxX, changedMaxZ);
+    }
   }
 
   getDepthAt(wx: number, wz: number): number {
