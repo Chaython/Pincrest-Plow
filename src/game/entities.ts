@@ -131,6 +131,10 @@ export function stepTrafficCars(
       car.turnTimer = Math.max(0, car.turnTimer - clampedDt);
       if (car.turnTimer <= 0) car.turning = null;
     }
+    if (car.yieldTimer > 0) {
+      car.yieldTimer = Math.max(0, car.yieldTimer - clampedDt);
+      if (car.yieldTimer <= 0) car.yieldSide = 0;
+    }
     if (car.pushCostTimer > 0) car.pushCostTimer = Math.max(0, car.pushCostTimer - clampedDt);
 
     // Apply sliding push velocity with winter tire friction
@@ -159,6 +163,8 @@ export function stepTrafficCars(
     const fwdZ = Math.cos(car.heading);
     let blocked = false;
     let blockedByPlayer = false;
+    let cornering = false;
+    let yieldingCar = false;
 
     if (car.stalledTimer <= 0 && pushSpeed < 0.8) {
       const nextWp = car.waypoints[car.wpIndex];
@@ -167,6 +173,7 @@ export function stepTrafficCars(
       if (Math.abs(diff) > 0.35) {
         car.turning = diff > 0 ? 'right' : 'left';
         car.turnTimer = 1.2;
+        cornering = true;
       }
       car.heading += Math.max(-3.6 * clampedDt, Math.min(3.6 * clampedDt, diff));
 
@@ -187,7 +194,11 @@ export function stepTrafficCars(
           const oDist = Math.hypot(oDx, oDz);
           const oDot = oDx * fwdX + oDz * fwdZ;
           if (oDist < 4.6 && oDot > 1.0 && Math.abs(oDx * fwdZ - oDz * fwdX) < 1.55) {
-            blocked = true;
+            if (car.id > o.id) {
+              yieldingCar = true;
+              car.yieldTimer = Math.max(car.yieldTimer ?? 0, 0.7);
+              car.yieldSide = car.id % 2 === 0 ? 1 : -1;
+            }
             break;
           }
         }
@@ -199,10 +210,28 @@ export function stepTrafficCars(
       }
     }
 
-    const targetSpeed = car.stalledTimer > 0 || pushSpeed >= 0.8 || blocked ? 0 : car.baseSpeed;
+    const hardStop = car.stalledTimer > 0 || pushSpeed >= 0.8 || blocked;
+    const yieldSlow = !hardStop && yieldingCar;
+    const cornerSlow = !hardStop && !yieldSlow && cornering;
+    const targetSpeed = hardStop
+      ? 0
+      : yieldSlow || cornerSlow
+        ? car.baseSpeed * 0.22
+        : car.baseSpeed;
+    if (yieldSlow || cornerSlow) {
+      car.speed = Math.min(car.speed, targetSpeed);
+    }
     car.speed += (targetSpeed - car.speed) * (1 - Math.exp(-5.0 * clampedDt));
     car.x += Math.sin(car.heading) * car.speed * clampedDt;
     car.z += Math.cos(car.heading) * car.speed * clampedDt;
+
+    if (car.yieldTimer > 0 && car.yieldSide !== 0) {
+      const sideX = Math.cos(car.heading) * car.yieldSide;
+      const sideZ = -Math.sin(car.heading) * car.yieldSide;
+      const avoidSpeed = Math.min(2.4, car.baseSpeed * 0.42);
+      car.x += sideX * avoidSpeed * clampedDt;
+      car.z += sideZ * avoidSpeed * clampedDt;
+    }
 
     // Keep AI cars out of solid buildings and natural scenery before car/car response.
     if (rectColliders.length > 0 || circleColliders.length > 0) {

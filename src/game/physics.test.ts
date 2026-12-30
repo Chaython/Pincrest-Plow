@@ -715,3 +715,61 @@ test('procedural layouts include neighborhoods, fenced house yards, attached lot
   assert.equal(status.allCleared, false);
 });
 
+test('drivers slow for cornering instead of carrying speed into the turn', async () => {
+  const { generateShiftLayout, createInitialTraffic } = await import('./townLayout');
+  const { stepTrafficCars } = await import('./entities');
+  const layout = generateShiftLayout(1);
+  const car = createInitialTraffic(layout)[0];
+  car.x = 0;
+  car.z = 0;
+  car.heading = 0;
+  car.speed = car.baseSpeed;
+  car.stalledTimer = 0;
+  car.pushVx = 0;
+  car.pushVz = 0;
+  car.waypoints = [{ x: 5, z: 5 }];
+  car.wpIndex = 0;
+  const truck = createInitialTruck(100, 100, 0);
+
+  stepTrafficCars([car], truck, 0.03, []);
+  assert.ok(
+    car.speed < car.baseSpeed * 0.5,
+    `Expected cornering driver to slow, got speed=${car.speed} base=${car.baseSpeed}`,
+  );
+});
+
+test('traffic cars yield to each other instead of deadlocking', async () => {
+  const { generateShiftLayout, createInitialTraffic } = await import('./townLayout');
+  const { stepTrafficCars } = await import('./entities');
+  const layout = generateShiftLayout(1);
+  const car = createInitialTraffic(layout)[0];
+  const other = {
+    ...car,
+    id: 1,
+    x: 0,
+    z: 3,
+    heading: Math.PI,
+    speed: 0,
+    baseSpeed: 0,
+    stalledTimer: 10,
+    waypoints: [{ x: 0, z: -10 }],
+    wpIndex: 0,
+  };
+  car.id = 2;
+  car.x = 0;
+  car.z = 0;
+  car.heading = 0;
+  car.speed = car.baseSpeed;
+  car.stalledTimer = 0;
+  car.pushVx = 0;
+  car.pushVz = 0;
+  car.waypoints = [{ x: 0, z: 10 }];
+  car.wpIndex = 0;
+  const truck = createInitialTruck(100, 100, 0);
+
+  stepTrafficCars([car, other], truck, 0.03, []);
+  assert.ok((car as any).yieldTimer > 0, 'Expected the yielding driver to have a yield timer');
+  assert.notEqual((car as any).yieldSide, 0, 'Expected a deterministic passing side');
+  assert.ok(car.speed < car.baseSpeed * 0.5, 'Expected the yielding driver to slow');
+});
+

@@ -178,6 +178,8 @@ export interface TrafficCar {
   pushCount: number;
   turning: 'left' | 'right' | null;
   turnTimer: number;
+  yieldTimer: number;
+  yieldSide: number;
 }
 
 export interface Pedestrian {

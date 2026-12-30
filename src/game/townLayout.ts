@@ -1958,6 +1958,8 @@ export function createInitialTraffic(layout: TownLayout): TrafficCar[] {
       pushCount: 0,
       turning: null,
       turnTimer: 0,
+      yieldTimer: 0,
+      yieldSide: 0,
     });
   }
   return cars;
