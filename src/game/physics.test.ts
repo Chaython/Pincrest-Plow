@@ -606,6 +606,26 @@ test('shifts 1-5 generate unique archetypes, dynamic sizes, varied buildings, pa
   assert.ok(carStyles.size >= 3, `Expected varied car styles, got ${Array.from(carStyles).join(', ')}`);
 });
 
+test('parking lot meshes include marked bays and preserve lot rotation', async () => {
+  const { createParkingLot } = await import('./models');
+  const group = createParkingLot({
+    x: 3,
+    z: -4,
+    w: 7.2,
+    d: 4.8,
+    rotY: Math.PI * 0.5,
+    plowable: false,
+    entrySide: 's',
+    label: 'Test Lot',
+    parkedCars: [],
+  });
+  assert.equal(group.userData.parkingLot, true);
+  assert.equal(group.position.x, 3);
+  assert.equal(group.position.z, -4);
+  assert.equal(group.rotation.y, Math.PI * 0.5);
+  assert.ok(group.children.length > 0, 'Expected parking-lot surface and markings to be created');
+});
+
 test('plow fleet vehicle types modify speed, turning, and blade width distinctly', () => {
   const pickup = computeTruckStats(DEFAULT_UPGRADES, 1, 'pickup');
   const cart = computeTruckStats(DEFAULT_UPGRADES, 1, 'golf_cart');

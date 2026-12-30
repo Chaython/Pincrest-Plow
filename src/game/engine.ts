@@ -25,6 +25,7 @@ import {
   createFenceMesh,
   createLampPost,
   createPedestrianMesh,
+  createParkingLot,
   createPickupMesh,
   createPineForestInstanced,
   createPlowVehicle,
@@ -694,13 +695,15 @@ export class SnowPlowEngine {
       }
     }
 
-    // Parked cars inside community parking lots
+    // Parking-lot surfaces, markings, curbs, and parked cars share one transform.
     for (const lot of this.layout.parkingLots) {
+      const lotGroup = createParkingLot(lot);
+      this.worldGroup.add(lotGroup);
       for (const pc of lot.parkedCars) {
         const pm = createTrafficCarMesh(pc.color, pc.style);
-        pm.position.set(lot.x + pc.dx, 0, lot.z + pc.dz);
+        pm.position.set(pc.dx, 0, pc.dz);
         pm.rotation.y = pc.rotY;
-        this.worldGroup.add(pm);
+        lotGroup.add(pm);
       }
     }
 

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { batchStaticMeshes } from './geometryBatching';
 import type { ProceduralTextures } from './textures';
-import type { CabinPlacement, FencePlacement, RockPlacement, TreePlacement } from './townLayout';
+import type {
+  CabinPlacement,
+  FencePlacement,
+  ParkingLotPlacement,
+  RockPlacement,
+  TreePlacement,
+} from './townLayout';
 import type { CarBodyStyle, PickupKind } from './types';
 export { createPlowVehicle, type PlowTruckRig } from './vehicleModels';
 
@@ -1131,6 +1137,77 @@ export function createRocksInstanced(rocks: RockPlacement[]): THREE.InstancedMes
   }
   mesh.computeBoundingSphere();
   return mesh;
+}
+
+export function createParkingLot(lot: ParkingLotPlacement): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(lot.x, 0, lot.z);
+  group.rotation.y = lot.rotY;
+  group.userData.parkingLot = true;
+
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    color: 0x46515a,
+    roughness: 0.96,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const paintMat = new THREE.MeshStandardMaterial({ color: 0xe7d8a6, roughness: 0.72 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b2, roughness: 0.9 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.9 });
+
+  // The snow grid still controls accumulation; this pad simply gives cleared
+  // bays a readable asphalt surface and crisp painted markings underneath.
+  const surface = new THREE.Mesh(new THREE.PlaneGeometry(lot.w, lot.d), asphaltMat);
+  surface.rotation.x = -Math.PI / 2;
+  surface.position.y = 0.006;
+  surface.receiveShadow = true;
+  group.add(surface);
+
+  const bayCount = Math.max(2, Math.min(6, Math.floor(lot.w / 2.2)));
+  for (let i = 1; i < bayCount; i++) {
+    const x = -lot.w * 0.5 + (lot.w * i) / bayCount;
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07, 0.018, lot.d * 0.72),
+      paintMat,
+    );
+    stripe.position.set(x, 0.022, 0);
+    group.add(stripe);
+  }
+  // Wheel stops and a entry marker make the lot readable from the road.
+  for (const side of [-1, 1]) {
+    const stop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.16), paintMat);
+    stop.position.set(side * lot.w * 0.22, 0.04, lot.d * 0.34);
+    group.add(stop);
+  }
+
+  // Low curbs frame the lot without adding physics colliders. Repeated meshes
+  // share materials and are merged by batchStaticMeshes below.
+  for (const side of [-1, 1]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(lot.w + 0.3, 0.16, 0.18), curbMat);
+    curb.position.set(0, 0.08, side * (lot.d * 0.5 + 0.12));
+    group.add(curb);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(lot.w + 0.34, 0.07, 0.24), snowMat);
+    cap.position.set(0, 0.18, side * (lot.d * 0.5 + 0.12));
+    group.add(cap);
+
+    const sideCurb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.16, lot.d + 0.3),
+      curbMat,
+    );
+    sideCurb.position.set(side * (lot.w * 0.5 + 0.12), 0.08, 0);
+    group.add(sideCurb);
+    const sideCap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.07, lot.d + 0.34),
+      snowMat,
+    );
+    sideCap.position.set(side * (lot.w * 0.5 + 0.12), 0.18, 0);
+    group.add(sideCap);
+  }
+
+  batchStaticMeshes(group);
+  return group;
 }
 
 export function createTrafficCarMesh(
