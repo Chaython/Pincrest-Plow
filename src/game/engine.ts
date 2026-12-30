@@ -432,18 +432,8 @@ export class SnowPlowEngine {
     this.snowAlphaTex.minFilter = THREE.LinearFilter;
     this.snowAlphaTex.flipY = true;
 
-    const snowMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: this.snowAlphaTex,
-      vertexColors: true,
-      transparent: true,
-      alphaTest: 0.08,
-      roughness: 0.88,
-      metalness: 0.02,
-      bumpMap: this.textures.snowBump,
-      bumpScale: 0.025,
-    });
-    this.snowMesh = new THREE.Mesh(this.snowGeo, snowMat);
+    this.snowMesh = new THREE.Mesh(this.snowGeo, new THREE.MeshBasicMaterial());
+    this.applySnowMaterial();
     this.snowMesh.receiveShadow = true;
     this.scene.add(this.snowMesh);
 
@@ -1032,6 +1022,34 @@ export class SnowPlowEngine {
     this.emitHud();
   }
 
+  private applySnowMaterial(): void {
+    if (!this.snowMesh) return;
+    const lowPower =
+      this.isMobile && !this.save.highGraphics && this.save.snowMode === 'normal';
+    const oldMaterial = this.snowMesh.material as THREE.Material;
+    const material = lowPower
+      ? new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: this.snowAlphaTex,
+          vertexColors: true,
+          transparent: true,
+          alphaTest: 0.08,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.snowAlphaTex,
+          vertexColors: true,
+          transparent: true,
+          alphaTest: 0.08,
+          roughness: 0.88,
+          metalness: 0.02,
+          bumpMap: this.textures.snowBump,
+          bumpScale: 0.025,
+        });
+    this.snowMesh.material = material;
+    oldMaterial.dispose();
+  }
+
   private applyHighGraphics(): void {
     this.applyPixelRatio();
     const shadowsEnabled = !this.isSoftwareGl && (!this.isMobile || this.save.highGraphics);
@@ -1046,6 +1064,7 @@ export class SnowPlowEngine {
         this.sunLight.shadow.map = null;
       }
     }
+    this.applySnowMaterial();
   }
 
   setForcedTime(mode: 'auto' | 'day' | 'evening' | 'night'): void {
@@ -1134,9 +1153,21 @@ export class SnowPlowEngine {
    * always below off-road snowbanks), so grains vanished whenever snowfall or
    * plowing pushed a cell's depth across the mismatch — the reported flicker.
    */
+  private snowBermHeight(idx: number, depth: number): number {
+    const res = this.snowGrid.res;
+    const gx = idx % res;
+    const gz = Math.floor(idx / res);
+    // Small wind-carved ripples break up perfectly flat off-road snow banks.
+    const ripple =
+      Math.sin((gx + 1) * 12.9898 + (gz + 1) * 78.233) *
+      0.018 *
+      Math.min(1, Math.max(0, depth));
+    return 0.1 + Math.min(0.38, Math.max(0, depth) * 0.34) + ripple;
+  }
+
   private snowSurfaceY(idx: number, depth: number): number {
     if (this.snowGrid.parkingMask[idx] === 1) return 0.015;
-    if (this.snowGrid.plowable[idx] !== 1) return 0.12 + depth * 0.34;
+    if (this.snowGrid.plowable[idx] !== 1) return this.snowBermHeight(idx, depth);
     if (depth <= 0.08) return 0.018;
     if (depth < 0.56) return 0.04 + Math.min(1, (depth - 0.08) / 0.4) * 0.22;
     return 0.14 + Math.min(0.95, depth - 0.56) * 0.15;
@@ -1172,6 +1203,7 @@ export class SnowPlowEngine {
     this.audio.unlock();
     this.save.snowMode = mode;
     persistSaveData(this.save);
+    this.applySnowMaterial();
     this.ultraGrains.visible = mode === 'ultra';
     if (mode === 'ultra') this.updateUltraGrains(); // seat grains the moment ultra turns on
     this.emitHud();
@@ -1800,7 +1832,7 @@ export class SnowPlowEngine {
           }
         } else {
           // Off-road snowbanks & pushed roadside berms rise prominently in 3D
-          posAttr.setY(idx, 0.12 + depth * 0.34);
+          posAttr.setY(idx, this.snowBermHeight(idx, depth));
           this.snowAlphaData[p4] = 242;
           this.snowAlphaData[p4 + 1] = 248;
           this.snowAlphaData[p4 + 2] = 255;
