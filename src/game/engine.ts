@@ -168,6 +168,7 @@ export class SnowPlowEngine {
   private renderer: THREE.WebGPURenderer;
   private rendererReady = false;
   private isWebGPU = false;
+  private deviceLossRecoveryScheduled = false;
   private renderPipeline: THREE.RenderPipeline | null = null;
   private isSoftwareGl: boolean;
   private isMobile = false;
@@ -620,6 +621,13 @@ export class SnowPlowEngine {
         device?: unknown;
       };
       this.isWebGPU = Boolean(backend.isWebGPUBackend && backend.device);
+      this.renderer.onDeviceLost = (info) => {
+        if (info.reason !== 'unknown' || this.disposed || this.deviceLossRecoveryScheduled) return;
+        this.deviceLossRecoveryScheduled = true;
+        this.disposePostProcessing();
+        // Save data is already in localStorage; reload rebuilds GPU resources.
+        window.setTimeout(() => window.location.reload(), 100);
+      };
       this.rendererReady = true;
       this.updatePostProcessing();
 
