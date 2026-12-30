@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SoundEngine } from './audio';
 import {
@@ -121,7 +121,7 @@ const MOON_COOL = new THREE.Color(0x4a6aa8);
 export class SnowPlowEngine {
   private container: HTMLElement;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
-  private renderer: THREE.WebGLRenderer;
+  private renderer: THREE.WebGPURenderer;
   private isSoftwareGl: boolean;
   private isMobile = false;
   private scene: THREE.Scene;
@@ -286,9 +286,12 @@ export class SnowPlowEngine {
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
 
-    this.renderer = new THREE.WebGLRenderer({
+    this.renderer = new THREE.WebGPURenderer({
       antialias: !this.isSoftwareGl && !this.isMobile,
       powerPreference: 'high-performance',
+      // Keep the proven WebGL2 path for software renderers; other devices
+      // get WebGPU with Three.js's automatic WebGL2 fallback.
+      forceWebGL: this.isSoftwareGl,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -298,20 +301,15 @@ export class SnowPlowEngine {
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
-    this.maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    // The backend capabilities are available only after renderer.init().
+    this.maxAnisotropy = 4;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(SKY_NOON);
     this.scene.fog = new THREE.FogExp2(SKY_NOON.getHex(), 0.0105);
 
     // Mobile default keeps PBR environment sampling out of the hot path.
-    // High Graphics still adds dynamic lights and shadows without this cost.
-    if (!this.isMobile) {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-    }
-
+    // The desktop environment is generated after the async renderer init.
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.5, 190);
     this.camera.position.set(28, 28, 30);
     this.camera.lookAt(0, 0, -2);
@@ -551,10 +549,6 @@ export class SnowPlowEngine {
       this.setMode('title');
     }
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
-
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
     window.addEventListener('keyup', this.handleKeyUp);
@@ -565,9 +559,38 @@ export class SnowPlowEngine {
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
-    this.lastTime = performance.now();
-    this.emitHud();
-    this.scheduleNextFrame();
+    void this.finishRendererInitialization();
+  }
+
+  private async finishRendererInitialization(): Promise<void> {
+    try {
+      await this.renderer.init();
+      if (this.disposed) return;
+
+      this.maxAnisotropy = this.renderer.getMaxAnisotropy();
+
+      // Mobile default keeps PBR environment sampling out of the hot path.
+      if (!this.isMobile) {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmrem.dispose();
+      }
+
+      if (!this.isSoftwareGl) {
+        try {
+          await this.renderer.compileAsync(this.scene, this.camera);
+        } catch (error) {
+          console.warn('SnowPlowEngine: shader precompile skipped', error);
+        }
+      }
+      if (this.disposed) return;
+
+      this.lastTime = performance.now();
+      this.emitHud();
+      this.scheduleNextFrame();
+    } catch (error) {
+      console.error('SnowPlowEngine: renderer initialization failed', error);
+    }
   }
 
   private buildAlpineRidges(): void {
