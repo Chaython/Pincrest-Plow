@@ -1894,7 +1894,9 @@ export class SnowPlowEngine {
     const now = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
     this.lastTime = now;
-    const dt = Math.min(rawDt, 0.05);
+    // Cap tab-resume jumps; gameplay below uses bounded substeps so low-fps
+    // frames still advance approximately real time instead of slow motion.
+    const dt = Math.min(rawDt, 0.25);
 
     this.beaconTimer += dt;
     const shiftCfg = getShiftConfig(this.shift);
@@ -1943,7 +1945,13 @@ export class SnowPlowEngine {
         this.cameraYaw += rotInput * 1.75 * dt;
       }
       if (simDt > 0) {
-        this.updateGameplay(simDt);
+        const maxSimStep = 0.045;
+        const simSteps = Math.max(1, Math.ceil(simDt / maxSimStep));
+        const simStepDt = simDt / simSteps;
+        for (let step = 0; step < simSteps; step++) {
+          // Snow dirty ranges accumulate across substeps; upload once per frame.
+          this.updateGameplay(simStepDt, step === simSteps - 1);
+        }
       }
     } else if (this.mode === 'title') {
       this.tourAngle += dt * 0.14;
@@ -1971,7 +1979,7 @@ export class SnowPlowEngine {
     this.scheduleNextFrame();
   }
 
-  private updateGameplay(dt: number): void {
+  private updateGameplay(dt: number, syncSnow = true): void {
     this.elapsedSec += dt;
     const shiftCfg = getShiftConfig(this.shift);
     const vehDef = getVehicleDef(this.save.selectedVehicle);
@@ -2304,7 +2312,7 @@ export class SnowPlowEngine {
       }
     }
 
-    this.syncSnowMesh(false);
+    if (syncSnow) this.syncSnowMesh(false);
     // Mobile default keeps the initial normals; High Graphics recomputes them throttled.
     this.snowNormalTimer += dt;
     const dynamicSnow = !lowPowerSnow;
