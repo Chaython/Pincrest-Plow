@@ -1,4 +1,14 @@
 import * as THREE from 'three/webgpu';
+import {
+  color,
+  float,
+  Fn,
+  hash,
+  oscSine,
+  positionWorld,
+  smoothstep,
+  time,
+} from 'three/tsl';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SoundEngine } from './audio';
 import {
@@ -117,6 +127,35 @@ const SUN_WARM = new THREE.Color(0xffdfa8);
 const SUN_NOON = new THREE.Color(0xfff1d6);
 const SUN_DUSK = new THREE.Color(0xff9c63);
 const MOON_COOL = new THREE.Color(0x4a6aa8);
+
+function createSnowNodeMaterial(
+  map: THREE.Texture,
+  bumpMap: THREE.Texture,
+): THREE.MeshStandardNodeMaterial {
+  const material = new THREE.MeshStandardNodeMaterial({
+    color: 0xffffff,
+    map,
+    vertexColors: true,
+    transparent: true,
+    alphaTest: 0.08,
+    roughness: 0.88,
+    metalness: 0.02,
+    bumpMap,
+    bumpScale: 0.025,
+  });
+
+  // Sparse, slow twinkles in the snow grains; the base PBR response remains
+  // rough and dielectric so the effect never competes with the gameplay.
+  const sparkle = Fn(() => {
+    const grain = hash(positionWorld.mul(140).add(time.mul(0.05)));
+    const twinkle = oscSine(time.mul(0.4)).mul(0.5).add(0.5);
+    return smoothstep(0.94, 1.0, grain).mul(twinkle).mul(0.08);
+  });
+  material.roughnessNode = float(0.88).add(sparkle().mul(0.03));
+  material.metalnessNode = float(0.02);
+  material.emissiveNode = color(0xc9efff).mul(sparkle());
+  return material;
+}
 
 export class SnowPlowEngine {
   private container: HTMLElement;
@@ -1058,17 +1097,7 @@ export class SnowPlowEngine {
           transparent: true,
           alphaTest: 0.08,
         })
-      : new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          map: this.snowAlphaTex,
-          vertexColors: true,
-          transparent: true,
-          alphaTest: 0.08,
-          roughness: 0.88,
-          metalness: 0.02,
-          bumpMap: this.textures.snowBump,
-          bumpScale: 0.025,
-        });
+      : createSnowNodeMaterial(this.snowAlphaTex, this.textures.snowBump);
     this.snowMesh.material = material;
     oldMaterial.dispose();
   }
