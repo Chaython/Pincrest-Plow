@@ -12,6 +12,10 @@ import {
   mrt,
   output as outputNode,
   emissive as emissiveNode,
+  If,
+  instancedArray,
+  instanceIndex,
+  uniform,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -224,6 +228,9 @@ export class SnowPlowEngine {
   private snowfallPositions: Float32Array;
   private snowfallPhases: Float32Array;
   private snowfallMat: THREE.PointsMaterial;
+  // TSL node objects stay opaque; the CPU points remain the fallback path.
+  private gpuSnow: any = null;
+  private gpuSnowActive = false;
   private windStreaks: THREE.LineSegments;
   private windStreakPositions: Float32Array;
   private windStreakMat: THREE.LineBasicMaterial;
@@ -559,6 +566,7 @@ export class SnowPlowEngine {
     });
     this.snowfallPoints = new THREE.Points(sfGeo, this.snowfallMat);
     this.scene.add(this.snowfallPoints);
+    this.createGpuSnowfall();
 
     // Directional wind-streak line layer for crosswind sheets, squalls, blizzards & vortex gusts
     const streakGeo = new THREE.BufferGeometry();
@@ -620,7 +628,8 @@ export class SnowPlowEngine {
         isWebGPUBackend?: boolean;
         device?: unknown;
       };
-      this.isWebGPU = Boolean(backend.isWebGPUBackend && backend.device);
+      this.isWebGPU = Boolean(backend.isWebGPUBackend);
+      this.container.dataset.rendererBackend = this.isWebGPU ? 'webgpu' : 'webgl2';
       this.renderer.onDeviceLost = (info) => {
         if (info.reason !== 'unknown' || this.disposed || this.deviceLossRecoveryScheduled) return;
         this.deviceLossRecoveryScheduled = true;
@@ -629,7 +638,8 @@ export class SnowPlowEngine {
         window.setTimeout(() => window.location.reload(), 100);
       };
       this.rendererReady = true;
-      this.updatePostProcessing();
+      await this.initializeGpuSnowfall();
+      if (!this.disposed) this.updatePostProcessing();
 
       // Mobile default keeps PBR environment sampling out of the hot path.
       if (!this.isMobile) {
@@ -676,6 +686,109 @@ export class SnowPlowEngine {
     if (!this.renderPipeline) return;
     this.renderPipeline.dispose();
     this.renderPipeline = null;
+  }
+
+  private createGpuSnowfall(): void {
+    const positions = instancedArray(SNOWFLAKE_COUNT, 'vec3');
+    const dt = uniform(0);
+    const windX = uniform(0);
+    const windZ = uniform(0);
+    const fallSpeed = uniform(0);
+    const sway = uniform(0);
+    const clock = uniform(0);
+    const span = uniform(36);
+    span.value = this.layout.worldHalf + 9;
+
+    const computeInit = Fn(() => {
+      const position = positions.element(instanceIndex);
+      position.x.assign(hash(instanceIndex).sub(0.5).mul(span.mul(2)));
+      position.y.assign(hash(instanceIndex.add(1)).mul(24));
+      position.z.assign(hash(instanceIndex.add(2)).sub(0.5).mul(span.mul(2)));
+    })().compute(SNOWFLAKE_COUNT);
+
+    const computeUpdate = Fn(() => {
+      const position = positions.element(instanceIndex);
+      const phase = hash(instanceIndex).mul(6.2831853);
+      const swayNode = oscSine(clock.mul(0.85).add(phase)).mul(sway);
+      position.x.addAssign(windX.add(swayNode).mul(dt));
+      position.z.addAssign(windZ.sub(swayNode).mul(dt));
+      position.y.subAssign(fallSpeed.mul(dt));
+      If(position.y.lessThan(0), () => {
+        position.y.assign(hash(instanceIndex.add(1)).mul(24).add(4));
+        position.x.assign(hash(instanceIndex.add(3)).sub(0.5).mul(span.mul(2)));
+        position.z.assign(hash(instanceIndex.add(4)).sub(0.5).mul(span.mul(2)));
+      });
+    })().compute(SNOWFLAKE_COUNT);
+
+    const geometry = new THREE.DodecahedronGeometry(0.035, 0);
+    const material = new THREE.MeshBasicNodeMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    material.positionNode = positions.element(instanceIndex);
+    const mesh = new THREE.InstancedMesh(geometry, material, SNOWFLAKE_COUNT);
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    this.scene.add(mesh);
+
+    this.gpuSnow = {
+      positions,
+      computeInit,
+      computeUpdate,
+      dt,
+      windX,
+      windZ,
+      fallSpeed,
+      sway,
+      clock,
+      span,
+      mesh,
+      material,
+    };
+    this.container.dataset.snowfall = 'cpu';
+  }
+
+  private async initializeGpuSnowfall(): Promise<void> {
+    if (!this.gpuSnow || this.isSoftwareGl || !this.isWebGPU) {
+      this.container.dataset.snowfall = 'cpu';
+      return;
+    }
+    try {
+      await this.renderer.computeAsync(this.gpuSnow.computeInit);
+      if (this.disposed) return;
+      this.gpuSnowActive = true;
+      this.snowfallPoints.visible = false;
+      this.gpuSnow.mesh.visible = true;
+      this.container.dataset.snowfall = 'compute';
+    } catch (error) {
+      this.container.dataset.snowfall = 'cpu';
+      console.warn('SnowPlowEngine: GPU snowfall initialization skipped', error);
+    }
+  }
+
+  private updateGpuSnowfall(
+    dt: number,
+    flakeSpeed: number,
+    speedScale: number,
+    wind: WindSample,
+    visual: SnowVisualState,
+  ): void {
+    if (!this.gpuSnowActive || !this.gpuSnow) return;
+    this.gpuSnow.dt.value = Math.min(dt, 0.05);
+    this.gpuSnow.windX.value = wind.x;
+    this.gpuSnow.windZ.value = wind.z;
+    this.gpuSnow.fallSpeed.value = flakeSpeed * speedScale;
+    this.gpuSnow.sway.value =
+      Math.sin(this.beaconTimer * 0.85) * 0.65 * visual.intensity;
+    this.gpuSnow.clock.value = this.beaconTimer;
+    this.gpuSnow.span.value = this.layout.worldHalf + 9;
+    this.gpuSnow.material.opacity = this.snowfallMat.opacity;
+    if (this.gpuSnow.material.color) {
+      this.gpuSnow.material.color.copy(this.snowfallMat.color);
+    }
+    this.renderer.compute(this.gpuSnow.computeUpdate);
   }
 
   private buildAlpineRidges(): void {
@@ -2633,6 +2746,9 @@ export class SnowPlowEngine {
       style === 'squall_bursts' ? visual.opacity * (0.58 + 0.42 * gust) : visual.opacity;
     this.snowfallMat.size = visual.flakeSize;
 
+    if (this.gpuSnowActive) {
+      this.updateGpuSnowfall(dt, cfg.pattern.flakeSpeed, visual.speedScale, wind, visual);
+    } else {
     for (let i = 0; i < SNOWFLAKE_COUNT; i++) {
       const i3 = i * 3;
       if (i >= activeFlakes) {
@@ -2698,7 +2814,8 @@ export class SnowPlowEngine {
         else if (arr[i3 + 2] < -sfHalf) arr[i3 + 2] += sfSpan;
       }
     }
-    sfAttr.needsUpdate = true;
+      sfAttr.needsUpdate = true;
+    }
 
     // Directional wind-streak layer: count, length, opacity & heading follow live wind!
     const activeStreaks = Math.round(WIND_STREAK_COUNT * visual.streakFraction);
@@ -3012,6 +3129,14 @@ export class SnowPlowEngine {
     this.textures.dispose();
     this.snowAlphaTex.dispose();
     this.disposePostProcessing();
+    if (this.gpuSnow) {
+      this.scene.remove(this.gpuSnow.mesh);
+      this.gpuSnow.mesh.geometry.dispose();
+      this.gpuSnow.mesh.material.dispose();
+      this.gpuSnow.positions.dispose?.();
+      this.gpuSnow = null;
+    }
+    this.gpuSnowActive = false;
     this.rendererReady = false;
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
