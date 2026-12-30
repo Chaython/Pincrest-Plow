@@ -8,7 +8,12 @@ import {
   positionWorld,
   smoothstep,
   time,
+  pass,
+  mrt,
+  output as outputNode,
+  emissive as emissiveNode,
 } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SoundEngine } from './audio';
 import {
@@ -161,6 +166,9 @@ export class SnowPlowEngine {
   private container: HTMLElement;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
   private renderer: THREE.WebGPURenderer;
+  private rendererReady = false;
+  private isWebGPU = false;
+  private renderPipeline: THREE.RenderPipeline | null = null;
   private isSoftwareGl: boolean;
   private isMobile = false;
   private scene: THREE.Scene;
@@ -607,6 +615,13 @@ export class SnowPlowEngine {
       if (this.disposed) return;
 
       this.maxAnisotropy = this.renderer.getMaxAnisotropy();
+      const backend = this.renderer.backend as unknown as {
+        isWebGPUBackend?: boolean;
+        device?: unknown;
+      };
+      this.isWebGPU = Boolean(backend.isWebGPUBackend && backend.device);
+      this.rendererReady = true;
+      this.updatePostProcessing();
 
       // Mobile default keeps PBR environment sampling out of the hot path.
       if (!this.isMobile) {
@@ -630,6 +645,29 @@ export class SnowPlowEngine {
     } catch (error) {
       console.error('SnowPlowEngine: renderer initialization failed', error);
     }
+  }
+
+  private updatePostProcessing(): void {
+    if (!this.rendererReady || this.isSoftwareGl || !this.isWebGPU || !this.save.highGraphics) {
+      this.disposePostProcessing();
+      return;
+    }
+    if (this.renderPipeline) return;
+
+    const scenePass = pass(this.scene, this.camera);
+    scenePass.setMRT(mrt({ output: outputNode, emissive: emissiveNode }));
+    const sceneColor = scenePass.getTextureNode('output');
+    const emissiveColor = scenePass.getTextureNode('emissive');
+    const bloomPass = bloom(emissiveColor, 0.38, 0.12, 0.0);
+    const pipeline = new THREE.RenderPipeline(this.renderer);
+    pipeline.outputNode = sceneColor.add(bloomPass);
+    this.renderPipeline = pipeline;
+  }
+
+  private disposePostProcessing(): void {
+    if (!this.renderPipeline) return;
+    this.renderPipeline.dispose();
+    this.renderPipeline = null;
   }
 
   private buildAlpineRidges(): void {
@@ -1117,6 +1155,7 @@ export class SnowPlowEngine {
       }
     }
     this.applySnowMaterial();
+    this.updatePostProcessing();
   }
 
   setForcedTime(mode: 'auto' | 'day' | 'evening' | 'night'): void {
@@ -2020,7 +2059,11 @@ export class SnowPlowEngine {
       this.sunLight.target.updateMatrixWorld();
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.renderPipeline) {
+      this.renderPipeline.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
 
     this.hudEmitAccum += dt;
     if (this.hudEmitAccum >= 0.085) {
@@ -2960,6 +3003,8 @@ export class SnowPlowEngine {
     this.audio.dispose();
     this.textures.dispose();
     this.snowAlphaTex.dispose();
+    this.disposePostProcessing();
+    this.rendererReady = false;
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
